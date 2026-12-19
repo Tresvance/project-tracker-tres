@@ -5,7 +5,9 @@ email. On that page (work_views.task_page) they log the date, time from / to and
 the work done (TaskWorkLog). Nobody needs an admin account for this: the link
 itself is the key, so it is long, random, and can be switched off or reset.
 """
+import base64
 from datetime import timedelta
+from functools import lru_cache
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -121,9 +123,16 @@ def email_configured():
     return True
 
 
+@lru_cache(maxsize=1)
+def logo_data_uri():
+    """The logo as a data: URI, so the task pages need nothing from /static/ and
+    only /api/work/ has to be reachable from outside the VPN."""
+    return "data:image/png;base64," + base64.b64encode(_LOGO_FILE.read_bytes()).decode("ascii")
+
+
 def _logo_part():
     """The logo as an inline image (cid:tresvance-logo). Embedded, not linked: the
-    site is behind the VPN, so mail clients could not load an image from it."""
+    rest of the site is private, so mail clients could not load an image from it."""
     data = _LOGO_FILE.read_bytes()
     if django.VERSION >= (6, 0):
         from email.message import MIMEPart
@@ -152,6 +161,7 @@ def build_task_email(assignment, *, sent_by=None, resend=False):
         "resend": resend,
         "assigned_by": task.assigned_by or COMPANY["name"],
         "logo_cid": LOGO_CID,
+        "needs_vpn": getattr(settings, "WORK_LINKS_NEED_VPN", False),
     }
     subject = f"{'Task updated' if resend else 'New task'}: {task.name} — {task.project.name}"
     text = render_to_string("work/email_task.txt", context)

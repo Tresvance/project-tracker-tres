@@ -1,4 +1,4 @@
-{% load static %}<!DOCTYPE html>
+{% load work_tags %}<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -8,7 +8,7 @@
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#0d1117">
 <title>{% block title %}{% endblock %} — {{ co.short_name|default:"Tresvance" }}</title>
-<link rel="icon" href="{% static 'home/brand/tresvance-logo-light.png' %}">
+<link rel="icon" href="{% work_logo %}">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -156,7 +156,7 @@
 <body>
 <header class="top">
   <div class="wrap top-in">
-    <img class="logo" src="{% static 'home/brand/tresvance-logo-light.png' %}" alt="Tresvance">
+    <img class="logo" src="{% work_logo %}" alt="Tresvance">
     <span class="top-sep"></span>
     <span class="top-title">{% block top_title %}Task timesheet{% endblock %}</span>
     <span class="top-right">{% block top_right %}{% endblock %}</span>

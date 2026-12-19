@@ -16,7 +16,7 @@ Details:
 Checklist:
 {% for item in checklist %}  [{% if item.checked %}x{% else %} {% endif %}] {{ item.text }}
 {% endfor %}{% endif %}
-Open the task and log your time (connect to the Tresvance VPN first):
+Open the task and log your time{% if needs_vpn %} (connect to the Tresvance VPN first){% endif %}:
 {{ link }}
 
 For each block of work, enter the date, the time you started and finished,
