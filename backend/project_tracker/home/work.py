@@ -7,6 +7,7 @@ itself is the key, so it is long, random, and can be switched off or reset.
 """
 import base64
 from datetime import time, timedelta
+from email.utils import make_msgid, parseaddr
 from functools import lru_cache
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -196,12 +197,21 @@ def build_task_email(assignment, *, sent_by=None, resend=False):
     text = render_to_string("work/email_task.txt", context)
     html = render_to_string("work/email_task.html", context)
     reply_to = [sent_by.email] if sent_by is not None and getattr(sent_by, "email", "") else None
-    msg = EmailMultiAlternatives(subject=subject[:200], body=text, to=[developer.email], reply_to=reply_to)
+    msg = EmailMultiAlternatives(subject=subject[:200], body=text, to=[developer.email], reply_to=reply_to,
+                                 headers=sender_headers())
     msg.attach_alternative(html, "text/html")
     if django.VERSION < (6, 0):
         msg.mixed_subtype = "related"  # Django 5.2: keep the logo inline (6.0 handles this itself)
     msg.attach(_logo_part())
     return msg
+
+
+def sender_headers():
+    """Message-ID on the From address's domain (tresvance.com) instead of the server's host
+    name: a Message-ID that doesn't match the sender's domain counts against the email in
+    spam filters."""
+    domain = parseaddr(settings.DEFAULT_FROM_EMAIL)[1].rpartition("@")[2]
+    return {"Message-ID": make_msgid(domain=domain)} if domain else {}
 
 
 def send_task_email(assignment, *, sent_by=None, resend=False):
