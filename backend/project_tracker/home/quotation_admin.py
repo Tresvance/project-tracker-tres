@@ -21,7 +21,7 @@ from django.shortcuts import get_object_or_404
 from django.template.response import TemplateResponse
 from django.urls import path, reverse
 
-from .models import AdminLogin, BankAccount, Project, Quotation, Timesheet
+from .models import BankAccount, Project, Quotation, Task, Timesheet
 from .quotation_calc import _num, _r2
 
 
@@ -356,8 +356,8 @@ class QuotationAdmin(admin.ModelAdmin):
                     initial["project_id"] = p.pk
                     initial["project_title"] = p.name
 
-        names = set(AdminLogin.objects.values_list("name", flat=True))
-        names |= set(Timesheet.objects.values_list("employee_name", flat=True).distinct())
+        names = set(Timesheet.objects.values_list("employee_name", flat=True).distinct())
+        names |= set(Task.objects.values_list("assigned_to", flat=True).distinct())
         templates = {
             key: {
                 "team": [{"module": m, "hours": h} for m, h in t["team"]],

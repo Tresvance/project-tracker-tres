@@ -1,165 +1,15 @@
-from urllib.parse import quote
-from django.contrib.auth.views import LoginView
-from django.contrib.auth import login as auth_login, logout as auth_logout
-from django.contrib.admin.forms import AdminAuthenticationForm
-from django.http import HttpResponseRedirect
-from django.urls import reverse
-from rest_framework import viewsets, status
-from rest_framework.response import Response
-from .models import Project, Timesheet, TimesheetTask, DeployScript, Task, AdminLogin, ChangeRequest
-from .serializers import (
-    ProjectSerializer,
-    TimesheetSerializer,
-    TimesheetCreateSerializer,
-    TaskSerializer,
-    AdminLoginSerializer,
-    ChangeRequestSerializer,
-)
-from rest_framework.decorators import api_view, permission_classes, authentication_classes
-from rest_framework.permissions import AllowAny
-from django.utils.dateparse import parse_datetime
-from django.utils import timezone
-from django.core.cache import cache
 from django.conf import settings
+from django.core.cache import cache
+from django.utils import timezone
+from django.utils.dateparse import parse_datetime
+from rest_framework import status
+from rest_framework.decorators import api_view, authentication_classes, permission_classes
+from rest_framework.permissions import AllowAny
+from rest_framework.response import Response
 import requests
 import re
 
-
-class CustomAdminLoginView(LoginView):
-    template_name = 'admin/login.html'
-    authentication_form = AdminAuthenticationForm
-    redirect_authenticated_user = False
-
-    def dispatch(self, request, *args, **kwargs):
-        if request.GET.get('switch') or request.GET.get('logout'):
-            auth_logout(request)
-            if hasattr(request, 'session'):
-                request.session.flush()
-        elif request.user.is_authenticated:
-            if request.user.is_superuser:
-                return HttpResponseRedirect(reverse('admin:index'))
-            else:
-                user_name = request.user.first_name or request.user.username
-                host = request.get_host()
-                referer = request.META.get('HTTP_REFERER', '')
-                if '8000' in host and '5173' not in referer and '5173' not in host:
-                    frontend_base = getattr(settings, 'FRONTEND_URL', 'http://localhost:5173')
-                    return HttpResponseRedirect(f"{frontend_base}/?view=dashboard&auth=1&name={quote(user_name)}")
-                return HttpResponseRedirect(f"/?view=dashboard&auth=1&name={quote(user_name)}")
-        return super().dispatch(request, *args, **kwargs)
-
-    def form_valid(self, form):
-        """Log user in and redirect based on role."""
-        user = form.get_user()
-        auth_login(self.request, user)
-
-        if user.is_superuser:
-            next_url = self.request.POST.get('next') or self.request.GET.get('next')
-            if next_url and next_url != '/admin/login/':
-                return HttpResponseRedirect(next_url)
-            return HttpResponseRedirect(reverse('admin:index'))
-
-        user_name = user.first_name or user.username
-        host = self.request.get_host()
-        referer = self.request.META.get('HTTP_REFERER', '')
-        if '8000' in host and '5173' not in referer and '5173' not in host:
-            frontend_base = getattr(settings, 'FRONTEND_URL', 'http://localhost:5173')
-            return HttpResponseRedirect(f"{frontend_base}/?view=dashboard&auth=1&name={quote(user_name)}")
-
-        return HttpResponseRedirect(f"/?view=dashboard&auth=1&name={quote(user_name)}")
-
-    def get_context_data(self, **kwargs):
-        context = super().get_context_data(**kwargs)
-        context.update({
-            'title': 'Log in',
-            'site_title': 'Tresvance Project Tracker',
-            'site_header': 'Tresvance Softwares',
-        })
-        return context
-
-
-
-
-
-class ProjectViewSet(viewsets.ModelViewSet):
-    queryset         = Project.objects.all()
-    serializer_class = ProjectSerializer
-
-    def create(self, request, *args, **kwargs):
-        data = request.data
-        name = data.get("name")
-        mode = data.get("mode", "DEV")
-        version = data.get("version", "")
-        url = data.get("url", "")
-        links = data.get("links", [])
-        remarks = data.get("remarks", "")
-        hourly_rate = data.get("hourly_rate", 0)
-        test_deploy_command = data.get("test_deploy_command", "")
-        deploy_command = data.get("deploy_command", "")
-        github_repo = data.get("github_repo", "")
-        is_visible_in_list = data.get("is_visible_in_list", True)
-        if isinstance(is_visible_in_list, str):
-            is_visible_in_list = is_visible_in_list.lower() not in ("false", "0", "no")
-        
-        project = Project.objects.create(
-            name=name,
-            mode=mode,
-            version=version,
-            url=url,
-            links=links,
-            remarks=remarks,
-            hourly_rate=hourly_rate,
-            test_deploy_command=test_deploy_command,
-            deploy_command=deploy_command,
-            github_repo=github_repo,
-            is_visible_in_list=bool(is_visible_in_list),
-        )
-        
-        deploy_scripts_data = data.get("deploy_scripts", [])
-        created_scripts = []
-        for ds in deploy_scripts_data:
-            label = ds.get("label")
-            cmd = ds.get("command")
-            if label and cmd:
-                script = DeployScript.objects.create(
-                    project=project,
-                    label=label,
-                    command=cmd
-                )
-                created_scripts.append(script)
-                
-        if created_scripts:
-            project.active_deploy_script = created_scripts[0]
-            project.save()
-
-        return Response(ProjectSerializer(project).data, status=status.HTTP_201_CREATED)
-
-
-class TimesheetViewSet(viewsets.ModelViewSet):
-    queryset         = Timesheet.objects.all().prefetch_related("tasks")
-    serializer_class = TimesheetSerializer
-
-    def get_queryset(self):
-        qs       = super().get_queryset()
-        project  = self.request.query_params.get("project")
-        employee = self.request.query_params.get("employee")
-        source   = self.request.query_params.get("source")  # MANUAL / GITHUB_COMMIT / GITHUB_PR
-        if project:
-            qs = qs.filter(project_id=project)
-        if employee:
-            qs = qs.filter(employee_name__icontains=employee)
-        if source:
-            qs = qs.filter(source=source)
-        return qs
-
-    def create(self, request, *args, **kwargs):
-        serializer = TimesheetCreateSerializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
-        timesheet = serializer.save()
-        return Response(
-            TimesheetSerializer(timesheet).data,
-            status=status.HTTP_201_CREATED,
-        )
+from .models import Project, Timesheet, TimesheetTask
 
 
 def _parse_time_from_message(message: str) -> float:
@@ -276,44 +126,6 @@ def _clean_time_from_message(message: str) -> str:
 @api_view(['POST'])
 @authentication_classes([])
 @permission_classes([AllowAny])
-def admin_login_view(request):
-    email = request.data.get("email") or request.data.get("username")
-    password = request.data.get("password")
-    
-    from .models import AdminLogin
-    user = AdminLogin.objects.filter(email=email, password=password).first()
-    if user:
-        return Response({"success": True, "name": user.name})
-    else:
-        return Response({"success": False, "error": "Invalid credentials"})
-
-
-@api_view(['POST', 'GET'])
-@authentication_classes([])
-@permission_classes([AllowAny])
-def admin_logout_view(request):
-    auth_logout(request)
-    if hasattr(request, 'session'):
-        request.session.flush()
-    return Response({"success": True, "message": "Logged out successfully"})
-
-
-def custom_admin_logout_view(request):
-    auth_logout(request)
-    if hasattr(request, 'session'):
-        request.session.flush()
-    host = request.get_host()
-    referer = request.META.get('HTTP_REFERER', '')
-    if '8000' in host and '5173' not in referer and '5173' not in host:
-        frontend_base = getattr(settings, 'FRONTEND_URL', 'http://localhost:5173')
-        return HttpResponseRedirect(f"{frontend_base}/")
-    return HttpResponseRedirect('/admin/login/?switch=1')
-
-
-
-@api_view(['POST'])
-@authentication_classes([])
-@permission_classes([AllowAny])
 def github_webhook(request):
     event = request.META.get('HTTP_X_GITHUB_EVENT', 'ping')
     if event == 'ping':
@@ -424,37 +236,4 @@ def github_webhook(request):
                 
         return Response({"message": f"Processed {created_count} commits into timesheets"}, status=status.HTTP_201_CREATED)
         
-    return Response({"message": "Unhandled event type"}, status=status.HTTP_200_OK)
-
-
-class TaskViewSet(viewsets.ModelViewSet):
-    queryset         = Task.objects.all()
-    serializer_class = TaskSerializer
-
-
-class AdminLoginViewSet(viewsets.ReadOnlyModelViewSet):
-    queryset         = AdminLogin.objects.all()
-    serializer_class = AdminLoginSerializer
-
-
-class ChangeRequestViewSet(viewsets.ModelViewSet):
-    queryset         = ChangeRequest.objects.all().select_related("project")
-    serializer_class = ChangeRequestSerializer
-
-    def get_queryset(self):
-        qs = super().get_queryset()
-        project = self.request.query_params.get("project")
-        status_param = self.request.query_params.get("status")
-        priority = self.request.query_params.get("priority")
-        assigned = self.request.query_params.get("assigned")
-        if project:
-            qs = qs.filter(project_id=project)
-        if status_param:
-            qs = qs.filter(status=status_param)
-        if priority:
-            qs = qs.filter(priority=priority)
-        if assigned:
-            qs = qs.filter(assigned_developer__icontains=assigned)
-        return qs
-
-
+    return Response({"message": "Unhandled event type"}, status=status.HTTP_200_OK)

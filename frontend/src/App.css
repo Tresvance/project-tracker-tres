@@ -1,6 +1,0 @@
-@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600;700;800&display=swap');
-*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-body { font-family: 'DM Sans', sans-serif; background: #f4f7f9; color: #111; }
-input, select, button, textarea { font-family: 'DM Sans', sans-serif; }
-input:focus, select:focus { outline: none; border-color: #29ABE2 !important; box-shadow: 0 0 0 3px rgba(41,171,226,0.1); }
-a { color: #29ABE2; }
