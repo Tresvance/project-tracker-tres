@@ -1,0 +1,12 @@
+<div class="tp" role="group" aria-label="{{ label }}" data-time="{{ prefix }}">
+  <select name="{{ prefix }}_hour" aria-label="{{ label }}: hour">
+    <option value="">Hr</option>{% for h in hours12 %}<option{% if h == hour %} selected{% endif %}>{{ h }}</option>{% endfor %}
+  </select>
+  <b class="colon">:</b>
+  <select name="{{ prefix }}_minute" aria-label="{{ label }}: minutes">
+    <option value="">Min</option>{% for m in minutes %}<option{% if m == minute %} selected{% endif %}>{{ m }}</option>{% endfor %}
+  </select>
+  <select name="{{ prefix }}_ampm" class="ap" aria-label="{{ label }}: AM or PM">
+    <option value="">AM/PM</option><option{% if ampm == "AM" %} selected{% endif %}>AM</option><option{% if ampm == "PM" %} selected{% endif %}>PM</option>
+  </select>
+</div>

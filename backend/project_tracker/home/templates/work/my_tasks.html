@@ -59,7 +59,7 @@
         <tr>
           <td class="nw">{{ e.work_date|date:"D d M" }}</td>
           <td>{% if e.token %}<a href="{% url 'work-task' e.token %}">{{ e.task.name }}</a>{% else %}{{ e.task.name }}{% endif %}<div class="sub">{{ e.task.project.name }}</div></td>
-          <td class="nw mono" data-label="Time">{{ e.start_time|time:"H:i" }}–{{ e.end_time|time:"H:i" }}</td>
+          <td class="nw" data-label="Time">{{ e.start_time|time12 }} – {{ e.end_time|time12 }}</td>
           <td class="r mono" data-label="Hours"><b>{{ e.hours|hours }}</b></td>
         </tr>
         {% endfor %}

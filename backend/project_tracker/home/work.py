@@ -6,7 +6,7 @@ the work done (TaskWorkLog). Nobody needs an admin account for this: the link
 itself is the key, so it is long, random, and can be switched off or reset.
 """
 import base64
-from datetime import timedelta
+from datetime import time, timedelta
 from functools import lru_cache
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -38,6 +38,35 @@ def local_now():
 
 def local_today():
     return local_now().date()
+
+
+# Times on the task pages are picked and shown in 12-hour form (9:05 PM); they are stored as time(21, 5).
+HOURS_12 = [str(h) for h in range(1, 13)]
+MINUTES = [f"{m:02d}" for m in range(60)]
+
+
+def time_from_12h(hour, minute, ampm):
+    """("9", "05", "PM") -> time(21, 5); None when a part is missing or out of range."""
+    if not (str(hour).isdigit() and str(minute).isdigit()) or ampm not in ("AM", "PM"):
+        return None
+    h, m = int(hour), int(minute)
+    if not (1 <= h <= 12 and 0 <= m <= 59):
+        return None
+    return time(h % 12 + (12 if ampm == "PM" else 0), m)
+
+
+def parts_12h(value):
+    """time(21, 5) -> {"hour": "9", "minute": "05", "ampm": "PM"}."""
+    return {"hour": str(value.hour % 12 or 12), "minute": f"{value.minute:02d}",
+            "ampm": "AM" if value.hour < 12 else "PM"}
+
+
+def fmt_time12(value):
+    """time(21, 5) -> "9:05 PM"."""
+    if not value:
+        return ""
+    p = parts_12h(value)
+    return f"{p['hour']}:{p['minute']} {p['ampm']}"
 
 
 def to_int(value):

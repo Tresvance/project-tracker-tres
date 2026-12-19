@@ -56,15 +56,15 @@
         <input type="date" name="work_date" value="{{ values.work_date }}" min="{{ oldest|date:'Y-m-d' }}" max="{{ today|date:'Y-m-d' }}" required>
         {% if errors.work_date %}<em class="err">{{ errors.work_date }}</em>{% endif %}
       </label>
-      <label class="f{% if errors.start_time %} has-err{% endif %}"><span>From</span>
-        <input type="time" name="start_time" id="t-from" value="{{ values.start_time }}" step="60" required>
+      <div class="f tf{% if errors.start_time %} has-err{% endif %}"><span>From</span>
+        {% include "work/_time_select.html" with prefix="start" label="From" hour=values.start_hour minute=values.start_minute ampm=values.start_ampm %}
         {% if errors.start_time %}<em class="err">{{ errors.start_time }}</em>{% endif %}
-      </label>
-      <label class="f{% if errors.end_time %} has-err{% endif %}"><span>To</span>
-        <input type="time" name="end_time" id="t-to" value="{{ values.end_time }}" step="60" required>
+      </div>
+      <div class="f tf{% if errors.end_time %} has-err{% endif %}"><span>To</span>
+        {% include "work/_time_select.html" with prefix="end" label="To" hour=values.end_hour minute=values.end_minute ampm=values.end_ampm %}
         {% if errors.end_time %}<em class="err">{{ errors.end_time }}</em>{% endif %}
-      </label>
-      <div class="f"><span>Hours</span><output class="hours" id="t-hours" for="t-from t-to">—</output></div>
+      </div>
+      <div class="f"><span>Hours</span><output class="hours" id="t-hours">—</output></div>
     </div>
     <label class="f{% if errors.description %} has-err{% endif %}"><span>Work done</span>
       <textarea name="description" rows="4" maxlength="4000" required placeholder="What did you do? e.g. Built the login API and its tests; fixed the date filter on the orders page.">{{ values.description }}</textarea>
@@ -94,7 +94,7 @@
         {% for e in entries %}
         <tr>
           <td class="nw">{{ e.work_date|date:"D d M Y" }}</td>
-          <td class="nw mono" data-label="Time">{{ e.start_time|time:"H:i" }}–{{ e.end_time|time:"H:i" }}</td>
+          <td class="nw" data-label="Time">{{ e.start_time|time12 }} – {{ e.end_time|time12 }}</td>
           <td class="r mono" data-label="Hours"><b>{{ e.hours|hours }}</b></td>
           <td class="wd">{{ e.description|linebreaksbr }}{% if e.source == "ADMIN" %}<div class="sub">Added by the project manager</div>{% endif %}</td>
           <td class="nw">{% if e.deletable %}
@@ -118,17 +118,24 @@
 {% block scripts %}
 <script>
 (function () {
-  var from = document.getElementById("t-from"), to = document.getElementById("t-to"), out = document.getElementById("t-hours");
-  function mins(v) { var p = (v || "").split(":"); return p.length < 2 ? null : (+p[0]) * 60 + (+p[1]); }
+  var out = document.getElementById("t-hours");
+  function mins(prefix) {
+    var box = document.querySelector('[data-time="' + prefix + '"]');
+    var h = box.querySelector('[name$="_hour"]').value, m = box.querySelector('[name$="_minute"]').value,
+        ap = box.querySelector('[name$="_ampm"]').value;
+    if (!h || !m || !ap) return null;
+    return ((+h % 12) + (ap === "PM" ? 12 : 0)) * 60 + (+m);
+  }
   function update() {
-    var a = mins(from.value), b = mins(to.value);
+    var a = mins("start"), b = mins("end");
     out.classList.remove("bad");
     if (a === null || b === null) { out.textContent = "—"; return; }
     if (b <= a) { out.textContent = "'To' must be after 'From'"; out.classList.add("bad"); return; }
     var d = b - a, h = Math.floor(d / 60), m = d % 60;
     out.textContent = (Math.round(d / 60 * 100) / 100) + " h" + (m ? "  (" + h + "h " + m + "m)" : "");
   }
-  from.addEventListener("input", update); to.addEventListener("input", update); update();
+  document.querySelectorAll(".tp select").forEach(function (s) { s.addEventListener("change", update); });
+  update();
 })();
 </script>
 {% endblock %}

@@ -785,7 +785,7 @@ class TaskWorkLog(models.Model):
         if self.start_time and self.end_time:
             if self.end_time <= self.start_time:
                 errors["end_time"] = ("'To' must be after 'From'. For work past midnight, "
-                                      "add one entry up to 23:59 and another from 00:00 the next day.")
+                                      "add one entry up to 11:59 PM and another from 12:00 AM the next day.")
             elif self.hours_between(self.start_time, self.end_time) > self.MAX_HOURS:
                 errors["end_time"] = f"One entry can't be longer than {self.MAX_HOURS} hours."
         if not errors and self.developer_id and self.work_date and self.start_time and self.end_time:
@@ -794,9 +794,10 @@ class TaskWorkLog(models.Model):
                              start_time__lt=self.end_time, end_time__gt=self.start_time)
                      .exclude(pk=self.pk).select_related("task").first())
             if clash:
+                from .work import fmt_time12
                 errors["start_time"] = (
-                    f"Overlaps another entry on this day: {clash.start_time:%H:%M}–{clash.end_time:%H:%M} "
-                    f"on \"{clash.task.name}\"."
+                    f"Overlaps another entry on this day: {fmt_time12(clash.start_time)} – "
+                    f"{fmt_time12(clash.end_time)} on \"{clash.task.name}\"."
                 )
         if errors:
             raise ValidationError(errors)

@@ -53,11 +53,30 @@ def _parse_time(value):
     return parsed.replace(second=0, microsecond=0)
 
 
+def _time_field(post, prefix, values, errors, missing):
+    """Read a From / To time picked as hour, minutes and AM/PM ({prefix}_hour, _minute, _ampm).
+    A plain 24-hour {prefix}_time ("21:05") is accepted too. Fills values for redisplay."""
+    parts = {p: post.get(f"{prefix}_{p}", "").strip() for p in ("hour", "minute", "ampm")}
+    parts["ampm"] = parts["ampm"].upper()
+    raw = post.get(f"{prefix}_time", "").strip()
+    if raw and not any(parts.values()):
+        parsed = _parse_time(raw)
+        if parsed is not None:
+            parts = work.parts_12h(parsed)
+    else:
+        parsed = work.time_from_12h(parts["hour"], parts["minute"], parts["ampm"])
+    values.update({f"{prefix}_{p}": v for p, v in parts.items()})
+    if parsed is None:
+        errors[f"{prefix}_time"] = missing if not (raw or any(parts.values())) else \
+            "Choose the hour, the minutes and AM or PM."
+    return parsed
+
+
 def _log_entry(request, assignment):
     """Validate and save a time entry from the task page. Returns (errors, values)."""
     task, developer = assignment.task, assignment.developer
     values = {key: request.POST.get(key, "").strip()
-              for key in ("work_date", "start_time", "end_time", "description", "task_status")}
+              for key in ("work_date", "description", "task_status")}
     errors = {}
     today = work.local_today()
     oldest = today - timedelta(days=getattr(settings, "WORK_LOG_DAYS_BACK", 31))
@@ -70,11 +89,8 @@ def _log_entry(request, assignment):
     elif work_date < oldest:
         errors["work_date"] = (f"Dates before {oldest:%d/%m/%Y} can't be logged here. "
                                "Ask your project manager to add them.")
-    start, end = _parse_time(values["start_time"]), _parse_time(values["end_time"])
-    if start is None:
-        errors["start_time"] = "Enter the time you started."
-    if end is None:
-        errors["end_time"] = "Enter the time you finished."
+    start = _time_field(request.POST, "start", values, errors, "Enter the time you started.")
+    end = _time_field(request.POST, "end", values, errors, "Enter the time you finished.")
     description = values["description"]
     if len(description) < DESCRIPTION_MIN:
         errors["description"] = "Describe what you did (a few words at least)."
@@ -96,7 +112,7 @@ def _log_entry(request, assignment):
         entry.save()
         new_status = status or ("In Progress" if task.status == "To Do" else "")
         work.add_activity(task, f"Logged {work.fmt_hours(entry.hours)} h on {work_date:%d/%m/%Y} "
-                                f"({start:%H:%M}–{end:%H:%M})", developer.name)
+                                f"({work.fmt_time12(start)} – {work.fmt_time12(end)})", developer.name)
         fields = ["activity_log"]
         if new_status and new_status != task.status:
             work.add_activity(task, f"Status changed to {new_status}", developer.name)
@@ -170,8 +186,7 @@ def task_page(request, token):
         assignment.save(update_fields=fields)
 
     if not values:
-        values = {"work_date": work.local_today().isoformat(), "start_time": "", "end_time": "",
-                  "description": "", "task_status": ""}
+        values = {"work_date": work.local_today().isoformat(), "description": "", "task_status": ""}
     now = timezone.now()
     entries = list(task.work_logs.filter(developer=developer).order_by("-work_date", "-start_time"))
     for entry in entries:
@@ -196,6 +211,8 @@ def task_page(request, token):
         "over": estimate and float(total) > estimate,
         "overdue": bool(task.due_date and task.due_date < today and task.status != "Completed"),
         "statuses": work.DEVELOPER_STATUSES,
+        "hours12": work.HOURS_12,
+        "minutes": work.MINUTES,
         "values": values,
         "errors": errors,
         "today": today,
