@@ -1,0 +1,539 @@
+"""
+Project Estimator & Quotation screens inside the Django admin.
+
+    /admin/home/quotation/builder/                 list of estimates + stats
+    /admin/home/quotation/builder/new/             new estimate (live calculator)
+    /admin/home/quotation/builder/<id>/            edit estimate
+    /admin/home/quotation/builder/api/save/        POST JSON, create/update
+    /admin/home/quotation/builder/api/<id>/delete/ POST
+    /admin/home/quotation/builder/api/<id>/duplicate/ POST
+    /admin/home/quotation/<id>/quotation/          printable client quotation (no internal costs)
+    /admin/home/quotation/<id>/cost-sheet/         printable internal cost sheet + developer payouts
+"""
+import json
+from datetime import date as dt, timedelta
+from decimal import Decimal
+
+from django.contrib import admin
+from django.core.exceptions import PermissionDenied
+from django.http import HttpResponseRedirect, JsonResponse
+from django.shortcuts import get_object_or_404
+from django.template.response import TemplateResponse
+from django.urls import path, reverse
+
+from .models import AdminLogin, BankAccount, Project, Quotation, Timesheet
+from .quotation_calc import _num, _r2
+
+
+MODULE_PRESETS = [
+    "Requirement Analysis & Planning",
+    "UI/UX Design",
+    "Frontend Development",
+    "Backend Development",
+    "Backend / CMS Integration",
+    "Backend & API Development",
+    "Database Design",
+    "Mobile App Development",
+    "Payment Gateway Integration",
+    "Third-party Integrations",
+    "Testing & QA",
+    "Deployment & Go-Live",
+    "Training & Handover",
+    "Project Management",
+    "Content Upload & SEO Setup",
+]
+
+# Starting points per project type. Hours are a first guess; edit them per project.
+PROJECT_TEMPLATES = {
+    "WEBSITE": {
+        "team": [
+            ("Requirement Analysis & Planning", 6), ("UI/UX Design", 24), ("Frontend Development", 48),
+            ("Backend / CMS Integration", 24), ("Testing & QA", 10), ("Deployment & Go-Live", 6),
+            ("Project Management", 8),
+        ],
+        "scope": [
+            ("Home Page", "", ["Hero banner with call-to-action", "Services / highlights section",
+                               "Testimonials & trust badges", "Footer with contact details & social links"]),
+            ("About Us", "", ["Company profile, vision & mission", "Team / leadership section"]),
+            ("Services / Products", "", ["Service listing with individual detail pages",
+                                         "Enquiry call-to-action on every service"]),
+            ("Gallery / Portfolio", "", ["Categorised image gallery with lightbox"]),
+            ("Contact Us", "", ["Enquiry form with email notification", "Google Map integration",
+                                "Click-to-call & WhatsApp button"]),
+            ("Admin Panel (CMS)", "", ["Manage pages, banners & content", "View and export enquiries"]),
+        ],
+        "features": ["SSL secured website (HTTPS)", "SEO optimized page & URL structure",
+                     "Fully mobile-responsive design (all breakpoints)", "Google Analytics & Search Console setup",
+                     "WhatsApp chat integration"],
+    },
+    "WEB_APP": {
+        "team": [
+            ("Requirement Analysis & Planning", 16), ("UI/UX Design", 40), ("Frontend Development", 100),
+            ("Backend & API Development", 120), ("Database Design", 16), ("Testing & QA", 40),
+            ("Deployment & Go-Live", 12), ("Project Management", 24),
+        ],
+        "scope": [
+            ("User Authentication & Roles", "", ["Login, registration & password reset", "Role-based access control"]),
+            ("Dashboard", "", ["Key metrics and summary widgets", "Recent activity"]),
+            ("Core Modules", "", ["Module 1 — describe", "Module 2 — describe"]),
+            ("Admin Panel", "", ["User management", "Master data & settings"]),
+            ("Reports & Exports", "", ["Filterable reports", "Export to Excel / PDF"]),
+            ("Notifications", "", ["Email notifications", "In-app alerts"]),
+        ],
+        "features": ["SSL secured application (HTTPS)", "Responsive layout for desktop, tablet & mobile",
+                     "Daily automated database backups", "Audit log of key user actions"],
+    },
+    "ECOMMERCE": {
+        "team": [
+            ("Requirement Analysis & Planning", 10), ("UI/UX Design", 40), ("Frontend Development", 80),
+            ("Backend Development", 80), ("Payment Gateway Integration", 16), ("Testing & QA", 24),
+            ("Deployment & Go-Live", 8), ("Project Management", 16),
+        ],
+        "scope": [
+            ("Storefront & Home Page", "", ["Banners, featured categories & products", "Search with suggestions"]),
+            ("Product Catalogue", "", ["Category & filter based listing", "Product detail page with variants & gallery"]),
+            ("Cart & Checkout", "", ["Cart with coupon support", "Guest & registered checkout"]),
+            ("Customer Accounts", "", ["Order history & tracking", "Address book & wishlist"]),
+            ("Order Management (Admin)", "", ["Order processing & status updates", "Inventory & stock alerts",
+                                              "Sales reports"]),
+            ("Payments & Shipping", "", ["Payment gateway (UPI / cards / net banking)", "Shipping charge rules"]),
+        ],
+        "features": ["SSL secured store (HTTPS)", "SEO friendly product URLs", "Fully mobile-responsive design",
+                     "Order email / SMS notifications"],
+    },
+    "ERP": {
+        "team": [
+            ("Requirement Analysis & Planning", 40), ("UI/UX Design", 40), ("Frontend Development", 160),
+            ("Backend & API Development", 200), ("Database Design", 30), ("Testing & QA", 60),
+            ("Deployment & Go-Live", 16), ("Training & Handover", 16), ("Project Management", 40),
+        ],
+        "scope": [
+            ("Masters & Configuration", "", ["Company, branch & financial year setup", "Customer, vendor & item masters"]),
+            ("Sales & Billing", "", ["Quotation, sales order & GST invoice", "Receipts & outstanding tracking"]),
+            ("Purchase & Inventory", "", ["Purchase orders & GRN", "Stock ledger, transfers & reorder alerts"]),
+            ("Accounts & Finance", "", ["Ledgers, vouchers & day book", "GST reports"]),
+            ("HR & Payroll", "", ["Employee records & attendance", "Salary processing & payslips"]),
+            ("Reports & Dashboard", "", ["Management dashboard", "Export to Excel / PDF"]),
+            ("Users, Roles & Permissions", "", ["Role-based access per module", "Activity log"]),
+        ],
+        "features": ["Secure cloud deployment with SSL", "Daily automated backups",
+                     "Role-based access control", "Responsive interface for desktop & tablet"],
+    },
+    "MOBILE": {
+        "team": [
+            ("Requirement Analysis & Planning", 16), ("UI/UX Design", 48), ("Mobile App Development", 160),
+            ("Backend & API Development", 100), ("Testing & QA", 40), ("Deployment & Go-Live", 8),
+            ("Project Management", 24),
+        ],
+        "scope": [
+            ("Onboarding & Authentication", "", ["Splash & onboarding screens", "OTP / email login"]),
+            ("Home & Core Features", "", ["Home screen", "Core feature screens — describe"]),
+            ("Profile & Settings", "", ["Profile management", "App settings & preferences"]),
+            ("Push Notifications", "", ["Firebase push notifications"]),
+            ("Admin Panel", "", ["Web admin to manage users & content", "Reports"]),
+            ("Store Publishing", "", ["Google Play Store & Apple App Store submission"]),
+        ],
+        "features": ["Android & iOS from a single codebase", "Secure API communication (HTTPS)",
+                     "Crash reporting & analytics"],
+    },
+}
+PROJECT_TEMPLATES["CUSTOM"] = PROJECT_TEMPLATES["WEB_APP"]
+PROJECT_TEMPLATES["OTHER"] = PROJECT_TEMPLATES["WEB_APP"]
+
+DEFAULT_BANK = {
+    "name": "TRESVANCE SOFTWARES",
+    "account_number": "22810200003388",
+    "ifsc_code": "FDRL0002281",
+    "swift_code": "FDRLINBBIBD",
+    "bank_name": "Federal Bank",
+    "branch": "KADAPPAKADA, KOLLAM",
+}
+
+WHY_TRESVANCE = [
+    "Strong UI/UX expertise with modern, conversion-driven design.",
+    "End-to-end capabilities: design, development, integrations and deployment.",
+    "Dedicated project management with clear milestone based delivery.",
+    "Transparent communication and proactive status reporting throughout the project.",
+    "Post launch support and training to ensure smooth handover.",
+]
+
+
+# ── Input cleaning ────────────────────────────────────────────────────────────
+def _s(value, limit):
+    return str(value if value is not None else "").strip()[:limit]
+
+
+def _dec(value, hi=9999999999):
+    return Decimal(str(_r2(_num(value, hi=hi))))
+
+
+def _clean_team(rows):
+    out = []
+    for r in (rows or [])[:300]:
+        if not isinstance(r, dict):
+            continue
+        row = {
+            "module": _s(r.get("module"), 120),
+            "member": _s(r.get("member"), 120),
+            "hours": _num(r.get("hours"), hi=100000),
+            "rate": _num(r.get("rate"), hi=1000000),
+        }
+        if row["module"] or row["member"] or row["hours"] or row["rate"]:
+            out.append(row)
+    return out
+
+
+def _clean_other(rows):
+    out = []
+    for r in (rows or [])[:100]:
+        if not isinstance(r, dict):
+            continue
+        row = {
+            "item": _s(r.get("item"), 150),
+            "amount": _num(r.get("amount")),
+            "show": bool(r.get("show", True)),
+        }
+        if row["item"] or row["amount"]:
+            out.append(row)
+    return out
+
+
+def _clean_lines(items, limit=200, length=500):
+    if isinstance(items, str):
+        items = items.splitlines()
+    out = []
+    for item in (items or [])[:limit]:
+        s = _s(item, length)
+        if s:
+            out.append(s)
+    return out
+
+
+def _clean_scope(sections):
+    out = []
+    for sec in (sections or [])[:60]:
+        if not isinstance(sec, dict):
+            continue
+        row = {
+            "title": _s(sec.get("title"), 200),
+            "description": _s(sec.get("description"), 2000),
+            "items": _clean_lines(sec.get("items"), limit=80),
+        }
+        if row["title"] or row["description"] or row["items"]:
+            out.append(row)
+    return out
+
+
+def _clean_terms(terms):
+    out = []
+    for t in (terms or [])[:40]:
+        if not isinstance(t, dict):
+            continue
+        row = {"heading": _s(t.get("heading"), 120), "content": _s(t.get("content"), 2000)}
+        if row["heading"] or row["content"]:
+            out.append(row)
+    return out
+
+
+def _quote_to_dict(q):
+    return {
+        "id": q.pk,
+        "quote_ref": q.quote_ref,
+        "ref": q.ref,
+        "client_name": q.client_name,
+        "client_contact": q.client_contact,
+        "client_email": q.client_email,
+        "client_phone": q.client_phone,
+        "client_address": q.client_address,
+        "project_title": q.project_title,
+        "project_type": q.project_type,
+        "custom_project_type": q.custom_project_type,
+        "project_id": q.project_id,
+        "quote_date": q.quote_date.isoformat() if q.quote_date else dt.today().isoformat(),
+        "validity_days": q.validity_days,
+        "status": q.status,
+        "prepared_by": q.prepared_by,
+        "team_lines": q.team_lines or [],
+        "other_costs": q.other_costs or [],
+        "contingency_pct": float(q.contingency_pct),
+        "profit_pct": float(q.profit_pct),
+        "discount_amount": float(q.discount_amount),
+        "gst_pct": float(q.gst_pct),
+        "round_to": q.round_to,
+        "internal_notes": q.internal_notes,
+        "overview": q.overview,
+        "scope_sections": q.scope_sections or [],
+        "additional_features": q.additional_features or [],
+        "terms": q.terms or [],
+        "amc_line": q.amc_line,
+    }
+
+
+@admin.register(Quotation)
+class QuotationAdmin(admin.ModelAdmin):
+    list_display = ("__str__", "project_type", "status", "grand_total", "quote_date")
+    list_filter = ("status", "project_type")
+    search_fields = ("client_name", "project_title", "quote_ref")
+
+    def get_urls(self):
+        wrap = self.admin_site.admin_view
+        custom = [
+            path("builder/", wrap(self.builder_list), name="quotation_builder"),
+            path("builder/new/", wrap(self.builder_edit), name="quotation_builder_new"),
+            path("builder/<int:pk>/", wrap(self.builder_edit), name="quotation_builder_edit"),
+            path("builder/api/save/", wrap(self.api_save), name="quotation_builder_save"),
+            path("builder/api/<int:pk>/delete/", wrap(self.api_delete), name="quotation_builder_delete"),
+            path("builder/api/<int:pk>/duplicate/", wrap(self.api_duplicate), name="quotation_builder_duplicate"),
+            path("<int:pk>/quotation/", wrap(self.print_quotation), name="quotation_print"),
+            path("<int:pk>/cost-sheet/", wrap(self.print_cost_sheet), name="quotation_cost_sheet"),
+        ]
+        return custom + super().get_urls()
+
+    # The custom screen replaces the default list / add / change forms, so the
+    # sidebar "Quotations & Estimates" link and its "+ Add" open the estimator.
+    def changelist_view(self, request, extra_context=None):
+        return HttpResponseRedirect(reverse("admin:quotation_builder"))
+
+    def add_view(self, request, form_url="", extra_context=None):
+        return HttpResponseRedirect(reverse("admin:quotation_builder_new"))
+
+    def change_view(self, request, object_id, form_url="", extra_context=None):
+        try:
+            pk = int(object_id)
+        except (TypeError, ValueError):
+            return HttpResponseRedirect(reverse("admin:quotation_builder"))
+        return HttpResponseRedirect(reverse("admin:quotation_builder_edit", args=[pk]))
+
+    # ── Screens ───────────────────────────────────────────────────────────────
+    def builder_list(self, request):
+        if not self.has_view_permission(request):
+            raise PermissionDenied
+        quotes = list(Quotation.objects.select_related("project").all())
+
+        def total(qs, field):
+            return sum((getattr(q, field) or 0) for q in qs)
+
+        open_quotes = [q for q in quotes if q.status in ("DRAFT", "SENT")]
+        accepted = [q for q in quotes if q.status == "ACCEPTED"]
+        decided = [q for q in quotes if q.status in ("ACCEPTED", "REJECTED")]
+        priced = [q for q in quotes if q.grand_total]
+        context = {
+            **self.admin_site.each_context(request),
+            "title": "Project Estimator & Quotations",
+            "quotes": quotes,
+            "stats": {
+                "count": len(quotes),
+                "pipeline_value": total(open_quotes, "grand_total"),
+                "pipeline_count": len(open_quotes),
+                "accepted_value": total(accepted, "grand_total"),
+                "accepted_profit": total(accepted, "profit_amount"),
+                "accepted_count": len(accepted),
+                "win_rate": round(len(accepted) / len(decided) * 100) if decided else None,
+                "avg_margin": round(sum(float(q.margin_on_price) for q in priced) / len(priced), 1) if priced else 0,
+            },
+            "can_add": self.has_add_permission(request),
+            "can_delete": self.has_delete_permission(request),
+        }
+        return TemplateResponse(request, "admin/home/quotation/builder_list.html", context)
+
+    def builder_edit(self, request, pk=None):
+        quote = None
+        if pk is not None:
+            if not self.has_view_permission(request):
+                raise PermissionDenied
+            quote = get_object_or_404(Quotation, pk=pk)
+            initial = _quote_to_dict(quote)
+        else:
+            if not self.has_add_permission(request):
+                raise PermissionDenied
+            blank = Quotation()
+            initial = _quote_to_dict(blank)
+            initial["amc_line"] = "8000 (CLOUD + SSL) + 4000 (SUPPORT) = 12,000 INR/YR"
+            project_id = request.GET.get("project")
+            if project_id and str(project_id).isdigit():
+                p = Project.objects.filter(pk=int(project_id)).first()
+                if p:
+                    initial["project_id"] = p.pk
+                    initial["project_title"] = p.name
+
+        names = set(AdminLogin.objects.values_list("name", flat=True))
+        names |= set(Timesheet.objects.values_list("employee_name", flat=True).distinct())
+        templates = {
+            key: {
+                "team": [{"module": m, "hours": h} for m, h in t["team"]],
+                "scope": [{"title": a, "description": b, "items": c} for a, b, c in t["scope"]],
+                "features": t["features"],
+            }
+            for key, t in PROJECT_TEMPLATES.items()
+        }
+        context = {
+            **self.admin_site.each_context(request),
+            "title": quote.ref if quote else "New Estimate",
+            "quote": quote,
+            "initial": initial,
+            "templates": templates,
+            "project_types": Quotation.PROJECT_TYPE_CHOICES,
+            "statuses": Quotation.STATUS_CHOICES,
+            "round_choices": Quotation.ROUND_CHOICES,
+            "projects": Project.objects.order_by("name").values("id", "name"),
+            "member_names": sorted(n for n in names if n and n.strip()),
+            "module_presets": MODULE_PRESETS,
+            "can_save": self.has_change_permission(request) if quote else self.has_add_permission(request),
+        }
+        return TemplateResponse(request, "admin/home/quotation/builder_edit.html", context)
+
+    # ── JSON APIs ─────────────────────────────────────────────────────────────
+    def api_save(self, request):
+        if request.method != "POST":
+            return JsonResponse({"success": False, "error": "POST required."}, status=405)
+        try:
+            data = json.loads(request.body.decode("utf-8") or "{}")
+        except (ValueError, UnicodeDecodeError):
+            return JsonResponse({"success": False, "error": "Invalid data sent."}, status=400)
+        if not isinstance(data, dict):
+            return JsonResponse({"success": False, "error": "Invalid data sent."}, status=400)
+
+        pk = data.get("id")
+        if pk:
+            if not self.has_change_permission(request):
+                return JsonResponse({"success": False, "error": "You do not have permission to edit quotations."}, status=403)
+            q = Quotation.objects.filter(pk=pk).first()
+            if not q:
+                return JsonResponse({"success": False, "error": "Quotation not found."}, status=404)
+        else:
+            if not self.has_add_permission(request):
+                return JsonResponse({"success": False, "error": "You do not have permission to add quotations."}, status=403)
+            q = Quotation()
+
+        client_name = _s(data.get("client_name"), 200)
+        if not client_name:
+            return JsonResponse({"success": False, "error": "Client / company name is required."}, status=400)
+
+        valid_types = {k for k, _ in Quotation.PROJECT_TYPE_CHOICES}
+        valid_status = {k for k, _ in Quotation.STATUS_CHOICES}
+        valid_round = {k for k, _ in Quotation.ROUND_CHOICES}
+
+        q.client_name = client_name
+        q.quote_ref = _s(data.get("quote_ref"), 60)
+        q.client_contact = _s(data.get("client_contact"), 150)
+        q.client_email = _s(data.get("client_email"), 150)
+        q.client_phone = _s(data.get("client_phone"), 40)
+        q.client_address = _s(data.get("client_address"), 1000)
+        q.project_title = _s(data.get("project_title"), 200)
+        q.project_type = data.get("project_type") if data.get("project_type") in valid_types else "WEBSITE"
+        q.custom_project_type = _s(data.get("custom_project_type"), 120)
+        q.status = data.get("status") if data.get("status") in valid_status else "DRAFT"
+        q.prepared_by = _s(data.get("prepared_by"), 150) or "Tresvance Softwares"
+        q.validity_days = int(_num(data.get("validity_days"), default=30, hi=3650))
+        try:
+            q.quote_date = dt.fromisoformat(str(data.get("quote_date")))
+        except ValueError:
+            q.quote_date = q.quote_date or dt.today()
+
+        project_id = data.get("project_id")
+        q.project = Project.objects.filter(pk=project_id).first() if str(project_id or "").isdigit() else None
+
+        q.team_lines = _clean_team(data.get("team_lines"))
+        q.other_costs = _clean_other(data.get("other_costs"))
+        q.contingency_pct = _dec(data.get("contingency_pct"), hi=1000)
+        q.profit_pct = _dec(data.get("profit_pct"), hi=1000)
+        q.discount_amount = _dec(data.get("discount_amount"))
+        q.gst_pct = _dec(data.get("gst_pct"), hi=100)
+        rt = int(_num(data.get("round_to")))
+        q.round_to = rt if rt in valid_round else 0
+        q.internal_notes = _s(data.get("internal_notes"), 5000)
+
+        q.overview = _s(data.get("overview"), 5000)
+        q.scope_sections = _clean_scope(data.get("scope_sections"))
+        q.additional_features = _clean_lines(data.get("additional_features"))
+        q.terms = _clean_terms(data.get("terms"))
+        q.amc_line = _s(data.get("amc_line"), 255)
+
+        is_new = q.pk is None
+        q.save()
+        return JsonResponse({
+            "success": True,
+            "id": q.pk,
+            "ref": q.ref,
+            "message": f"{'Created' if is_new else 'Saved'} {q.ref}",
+            "edit_url": reverse("admin:quotation_builder_edit", args=[q.pk]),
+            "quotation_url": reverse("admin:quotation_print", args=[q.pk]),
+            "cost_sheet_url": reverse("admin:quotation_cost_sheet", args=[q.pk]),
+        })
+
+    def api_delete(self, request, pk):
+        if request.method != "POST":
+            return JsonResponse({"success": False, "error": "POST required."}, status=405)
+        if not self.has_delete_permission(request):
+            return JsonResponse({"success": False, "error": "You do not have permission to delete quotations."}, status=403)
+        q = Quotation.objects.filter(pk=pk).first()
+        if not q:
+            return JsonResponse({"success": False, "error": "Quotation not found."}, status=404)
+        ref = q.ref
+        q.delete()
+        return JsonResponse({"success": True, "message": f"Deleted {ref}"})
+
+    def api_duplicate(self, request, pk):
+        if request.method != "POST":
+            return JsonResponse({"success": False, "error": "POST required."}, status=405)
+        if not self.has_add_permission(request):
+            return JsonResponse({"success": False, "error": "You do not have permission to add quotations."}, status=403)
+        q = Quotation.objects.filter(pk=pk).first()
+        if not q:
+            return JsonResponse({"success": False, "error": "Quotation not found."}, status=404)
+        q.pk = None
+        q.id = None
+        q.quote_ref = ""
+        q.status = "DRAFT"
+        q.quote_date = dt.today()
+        q.save()
+        return JsonResponse({"success": True, "id": q.pk,
+                             "edit_url": reverse("admin:quotation_builder_edit", args=[q.pk])})
+
+    # ── Printable documents ──────────────────────────────────────────────────
+    def _doc_context(self, request, q):
+        c = q.calculate()
+        bank = BankAccount.objects.first()
+        if bank:
+            bank = {"name": bank.name, "account_number": bank.account_number, "ifsc_code": bank.ifsc_code,
+                    "swift_code": bank.swift_code, "bank_name": bank.bank_name, "branch": bank.branch}
+        else:
+            bank = DEFAULT_BANK
+        return {**self.admin_site.each_context(request), "q": q, "c": c, "bank": bank,
+                "valid_until": q.quote_date + timedelta(days=q.validity_days or 0)}
+
+    def print_quotation(self, request, pk):
+        if not self.has_view_permission(request):
+            raise PermissionDenied
+        q = get_object_or_404(Quotation.objects.select_related("project"), pk=pk)
+        ctx = self._doc_context(request, q)
+        c = ctx["c"]
+
+        has_scope = bool(q.scope_sections)
+        has_features = bool(q.additional_features)
+        has_terms = bool(q.terms) or bool(q.amc_line)
+        order = ["overview"] + (["scope"] if has_scope else []) + (["features"] if has_features else []) \
+            + ["pricing"] + (["terms"] if has_terms else []) + ["why", "payment"]
+        num = {key: i + 1 for i, key in enumerate(order)}
+
+        type_label = q.project_type_label
+        overview = q.overview or (
+            f"We are pleased to present this detailed commercial quotation for the design and development of a "
+            f"comprehensive {type_label.lower()} for {q.client_name}. This proposal covers all pages, modules and "
+            f"technical features required to deliver a professional, secure and user-friendly solution."
+        )
+        ctx.update({
+            "num": num,
+            "overview": overview,
+            "type_label": type_label,
+            "scope_heading": "WEBSITE STRUCTURE & SCOPE OF WORK" if q.project_type == "WEBSITE" else "SCOPE OF WORK",
+            "why_points": WHY_TRESVANCE,
+            "show_tax_rows": bool(c["discount"] or c["gst_amount"]),
+        })
+        return TemplateResponse(request, "admin/home/quotation/quotation_print.html", ctx)
+
+    def print_cost_sheet(self, request, pk):
+        if not self.has_view_permission(request):
+            raise PermissionDenied
+        q = get_object_or_404(Quotation.objects.select_related("project"), pk=pk)
+        return TemplateResponse(request, "admin/home/quotation/cost_sheet.html", self._doc_context(request, q))

@@ -557,4 +557,129 @@ class ClientBill(models.Model):
         elif self.billing_cycle == "ONE_TIME":
             return 0.0
         return cost
+
+
+# ── Project Estimator & Quotation ──────────────────────────────────────────────
+def _default_quote_terms():
+    return [
+        {"heading": "Payment Terms", "content": "50% advance upon confirmation. 50% before final deployment."},
+        {"heading": "Project Timeline", "content": "6 – 8 working weeks from date of advance payment."},
+        {"heading": "Domain", "content": "Not included in this quote. Client to provide their own domain."},
+        {"heading": "Content", "content": "Client to provide required brand assets and must verify it."},
+        {"heading": "Post Launch Support", "content": "100 days free support after launch for bug fixes."},
+        {"heading": "Quote Validity", "content": "This quotation is valid for 30 days from the date of issue."},
+    ]
+
+
+def _default_additional_features():
+    return [
+        "SSL secured website (HTTPS)",
+        "SEO optimized page & URL structure",
+        "Fully mobile-responsive design (all breakpoints)",
+    ]
+
+
+class Quotation(models.Model):
+    PROJECT_TYPE_CHOICES = [
+        ("WEBSITE", "Website Development"),
+        ("WEB_APP", "Web Application"),
+        ("ECOMMERCE", "E-Commerce Platform"),
+        ("ERP", "ERP / Business Software"),
+        ("MOBILE", "Mobile App Development"),
+        ("CUSTOM", "Custom Software Development"),
+        ("OTHER", "Other"),
+    ]
+    STATUS_CHOICES = [
+        ("DRAFT", "Draft"),
+        ("SENT", "Sent to Client"),
+        ("ACCEPTED", "Accepted"),
+        ("REJECTED", "Rejected"),
+    ]
+    ROUND_CHOICES = [(0, "No rounding"), (100, "Nearest ₹100"), (500, "Nearest ₹500"), (1000, "Nearest ₹1,000"), (5000, "Nearest ₹5,000")]
+
+    # Client & project
+    quote_ref = models.CharField(max_length=60, blank=True, help_text="Leave blank to auto-generate (TRES-QT-0001)")
+    client_name = models.CharField(max_length=200)
+    client_contact = models.CharField(max_length=150, blank=True, help_text="Contact person")
+    client_email = models.CharField(max_length=150, blank=True)
+    client_phone = models.CharField(max_length=40, blank=True)
+    client_address = models.TextField(blank=True)
+    project_title = models.CharField(max_length=200, blank=True, help_text='e.g. "Corporate Website" or "Inventory ERP"')
+    project_type = models.CharField(max_length=20, choices=PROJECT_TYPE_CHOICES, default="WEBSITE")
+    custom_project_type = models.CharField(max_length=120, blank=True)
+    project = models.ForeignKey(
+        Project, on_delete=models.SET_NULL, null=True, blank=True, related_name="quotations",
+        help_text="Optional: link to an existing project",
+    )
+    quote_date = models.DateField(default=dt.today)
+    validity_days = models.PositiveIntegerField(default=30)
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default="DRAFT")
+    prepared_by = models.CharField(max_length=150, default="Tresvance Softwares")
+
+    # Internal costing (never shown to the client)
+    team_lines = models.JSONField(default=list, blank=True, help_text="[{module, member, hours, rate}]")
+    other_costs = models.JSONField(default=list, blank=True, help_text="[{item, amount, show}]")
+    contingency_pct = models.DecimalField(max_digits=6, decimal_places=2, default=10)
+    profit_pct = models.DecimalField(max_digits=6, decimal_places=2, default=30)
+    discount_amount = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    gst_pct = models.DecimalField(max_digits=5, decimal_places=2, default=0)
+    round_to = models.PositiveIntegerField(choices=ROUND_CHOICES, default=0)
+    internal_notes = models.TextField(blank=True)
+
+    # Client-facing quotation content
+    overview = models.TextField(blank=True, help_text="Project overview paragraph. Leave blank for the standard text.")
+    scope_sections = models.JSONField(default=list, blank=True, help_text="[{title, description, items: [..]}]")
+    additional_features = models.JSONField(default=_default_additional_features, blank=True)
+    terms = models.JSONField(default=_default_quote_terms, blank=True)
+    amc_line = models.CharField(max_length=255, blank=True)
+
+    # Cached totals (recomputed on every save, used by the list screen)
+    total_hours = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    dev_cost = models.DecimalField(max_digits=18, decimal_places=2, default=0)
+    total_cost = models.DecimalField(max_digits=18, decimal_places=2, default=0)
+    profit_amount = models.DecimalField(max_digits=18, decimal_places=2, default=0)
+    grand_total = models.DecimalField(max_digits=18, decimal_places=2, default=0)
+    margin_on_price = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-quote_date", "-id"]
+        verbose_name = "Quotation & Estimate"
+        verbose_name_plural = "Quotations & Estimates"
+
+    def __str__(self):
+        return f"{self.ref} — {self.client_name}"
+
+    @property
+    def ref(self):
+        if self.quote_ref:
+            return self.quote_ref
+        return f"TRES-QT-{self.pk:04d}" if self.pk else "TRES-QT-NEW"
+
+    @property
+    def project_type_label(self):
+        if self.project_type == "OTHER" and self.custom_project_type:
+            return self.custom_project_type
+        return self.get_project_type_display()
+
+    def calculate(self):
+        from .quotation_calc import compute_quotation
+        return compute_quotation(
+            self.team_lines, self.other_costs, self.contingency_pct, self.profit_pct,
+            self.discount_amount, self.gst_pct, self.round_to,
+        )
+
+    def save(self, *args, **kwargs):
+        from decimal import Decimal
+        c = self.calculate()
+        self.total_hours = Decimal(str(c["total_hours"]))
+        self.dev_cost = Decimal(str(c["dev_cost"]))
+        self.total_cost = Decimal(str(c["total_cost"]))
+        self.profit_amount = Decimal(str(c["net_profit"]))
+        self.grand_total = Decimal(str(c["grand_total"]))
+        # A discount close to the full price can make the % huge; keep it in the column.
+        self.margin_on_price = Decimal(str(max(-999999.0, min(999999.0, c["margin_on_price"]))))
+        super().save(*args, **kwargs)
 

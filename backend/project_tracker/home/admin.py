@@ -1893,9 +1893,12 @@ body{{font-family:'DM Sans',sans-serif;background:#fff;color:#111;font-size:13px
 
 
 
-admin.site.site_header = mark_safe(
-    'Tresvance Softwares Admin <a href="/" target="_blank" style="display: inline-block; vertical-align: middle; margin-left: 20px; background: #29ABE2; color: #fff; padding: 4px 12px; border-radius: 4px; font-size: 11px; font-weight: bold; text-decoration: none; border: 1.5px solid #29ABE2; transition: all 0.2s;">💻 Open PM Portal</a>'
-)
+# Project Estimator & Quotation screens (registers QuotationAdmin)
+from . import quotation_admin  # noqa: E402,F401
+
+admin.site.site_header = "Tresvance Softwares Admin"
+# No "View site" link in the admin header: "/" is the PM portal.
+admin.site.site_url = None
 
 admin.site.site_title = "Tresvance Admin Portal"
 admin.site.index_title = "Project Tracker Admin"

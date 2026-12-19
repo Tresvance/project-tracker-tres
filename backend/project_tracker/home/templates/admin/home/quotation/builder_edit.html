@@ -1,0 +1,730 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ title }} — Project Estimator</title>
+{% include "admin/home/quotation/_theme.html" %}
+<style>
+  .layout { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 20px; max-width: 1440px; margin: 0 auto; padding: 20px 28px 80px; align-items: start; }
+  .form-col { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+  .steps { display: flex; gap: 6px; flex-wrap: wrap; }
+  .steps a { font-size: 12px; font-weight: 600; color: var(--text-muted); text-decoration: none; background: var(--bg-surface); border: 1px solid var(--border); border-radius: 999px; padding: 4px 11px; }
+  .steps a:hover { color: var(--text-main); border-color: var(--border-hover); }
+
+  .sec { scroll-margin-top: 72px; }
+  .sec-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; padding: 14px 18px; border-bottom: 1px solid var(--border-subtle); }
+  .sec-head h2 { font-size: 14px; font-weight: 700; display: flex; align-items: center; gap: 9px; }
+  .sec-head h2 .n { width: 22px; height: 22px; border-radius: 50%; background: var(--primary); color: #fff; font-size: 11px; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+  .sec-head p { font-size: 12px; color: var(--text-dim); margin: 2px 0 0 31px; }
+  .sec-tools { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
+  .sec-body { padding: 16px 18px; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 14px; }
+  .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px 14px; }
+  .span2 { grid-column: span 2; }
+  .req { color: var(--danger); }
+
+  table.rows { width: 100%; border-collapse: collapse; }
+  table.rows th { text-align: left; font-size: 11px; text-transform: uppercase; letter-spacing: .5px; color: var(--text-dim); font-weight: 600; padding: 0 6px 6px; white-space: nowrap; }
+  table.rows td { padding: 3px 6px; vertical-align: middle; }
+  table.rows td input { padding: 6px 8px; }
+  table.rows th.r, table.rows td.r { text-align: right; }
+  table.rows tfoot td { padding-top: 10px; border-top: 1px solid var(--border-subtle); font-weight: 700; }
+  .cost-cell { font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .x { width: 28px; height: 28px; border-radius: var(--radius-sm); border: 1px solid transparent; background: none; color: var(--text-dim); cursor: pointer; font-size: 15px; line-height: 1; }
+  .x:hover { color: var(--danger); background: var(--danger-bg); border-color: var(--danger-border); }
+  .row-tools { display: flex; gap: 8px; align-items: center; justify-content: space-between; margin-top: 10px; flex-wrap: wrap; }
+  .rate-tool { display: flex; gap: 6px; align-items: center; font-size: 12px; color: var(--text-dim); }
+  .rate-tool input { width: 90px; padding: 5px 8px; }
+
+  .payouts { margin-top: 14px; border-top: 1px dashed var(--border); padding-top: 12px; }
+  .payouts h3, .sub-h { font-size: 11px; text-transform: uppercase; letter-spacing: .5px; color: var(--text-dim); font-weight: 600; margin-bottom: 8px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+  .chip { background: var(--bg-alt); border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); padding: 7px 11px; font-size: 12px; }
+  .chip b { display: block; font-size: 13px; color: var(--text-main); }
+  .chip span { color: var(--text-dim); }
+
+  .pct-field { position: relative; }
+  .quick { display: flex; gap: 4px; margin-top: 6px; flex-wrap: wrap; }
+  .quick button { font-family: inherit; font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--border); background: var(--bg-surface); color: var(--text-muted); cursor: pointer; }
+  .quick button:hover, .quick button.on { border-color: var(--accent); color: var(--accent); background: var(--accent-bg); }
+  .explain { margin-top: 14px; background: var(--bg-alt); border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); padding: 10px 12px; font-size: 12px; color: var(--text-muted); }
+  .explain b { color: var(--text-main); }
+  .preview-table { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 13px; }
+  .preview-table td { padding: 6px 10px; border-bottom: 1px solid var(--border-subtle); }
+  .preview-table td:last-child { text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .preview-table tr.tot td { font-weight: 700; border-bottom: none; border-top: 2px solid var(--primary); }
+
+  .scope-item { border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 12px; margin-bottom: 10px; background: var(--bg-alt); }
+  .scope-head { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; }
+  .scope-num { font-family: var(--mono); font-size: 12px; font-weight: 600; color: var(--text-dim); min-width: 30px; }
+  .scope-head input { font-weight: 600; }
+  .scope-item textarea { margin-top: 6px; background: var(--bg-surface); }
+  .term-row { display: grid; grid-template-columns: 200px 1fr 28px; gap: 8px; margin-bottom: 8px; align-items: start; }
+
+  aside { position: sticky; top: 72px; }
+  .summary { overflow: hidden; }
+  .sum-head { padding: 14px 18px 10px; font-size: 11px; text-transform: uppercase; letter-spacing: .6px; font-weight: 700; color: var(--text-dim); display: flex; justify-content: space-between; }
+  .sum-body { padding: 0 18px 14px; }
+  .sum-row { display: flex; justify-content: space-between; gap: 10px; padding: 5px 0; font-size: 13px; color: var(--text-muted); }
+  .sum-row b { color: var(--text-main); font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; }
+  .sum-row em { font-style: normal; color: var(--text-dim); font-size: 12px; }
+  .sum-row.total { border-top: 1px solid var(--border-subtle); margin-top: 4px; padding-top: 9px; color: var(--text-main); font-weight: 700; }
+  .sum-row.total b { font-weight: 700; }
+  .sum-row.accent b, .sum-row.accent { color: var(--accent); }
+  .sum-note { font-size: 11px; color: var(--text-dim); margin: -3px 0 4px; text-align: right; }
+  .grand { background: var(--primary); color: #fff; padding: 14px 18px; }
+  .grand span { font-size: 11px; text-transform: uppercase; letter-spacing: .6px; opacity: .75; font-weight: 600; }
+  .grand b { display: block; font-size: 28px; font-weight: 700; letter-spacing: -.5px; font-variant-numeric: tabular-nums; line-height: 1.2; margin-top: 2px; }
+  .grand small { display: block; font-size: 11px; opacity: .7; margin-top: 2px; }
+  .profit-box { padding: 12px 18px; background: var(--accent-bg); border-top: 1px solid var(--accent-border); font-size: 12px; color: var(--accent); }
+  .profit-box b { font-size: 15px; }
+  .profit-box.loss { background: var(--danger-bg); border-color: var(--danger-border); color: var(--danger); }
+  .sum-actions { padding: 14px 18px; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; border-top: 1px solid var(--border-subtle); }
+  .sum-actions .btn { justify-content: center; }
+  .sum-actions .full { grid-column: span 2; }
+  .saved-state { font-size: 11px; font-weight: 600; color: var(--text-dim); text-transform: none; letter-spacing: 0; }
+  .saved-state.dirty { color: var(--warning); }
+  .readonly-note { background: var(--warning-bg); border: 1px solid var(--warning-border); color: var(--warning); padding: 8px 12px; border-radius: var(--radius-sm); font-size: 12px; }
+
+  @media (max-width: 1100px) {
+    .layout { grid-template-columns: 1fr; }
+    aside { position: static; }
+  }
+  @media (max-width: 700px) {
+    .grid2, .grid3 { grid-template-columns: 1fr; }
+    .span2 { grid-column: auto; }
+    .term-row { grid-template-columns: 1fr 28px; }
+    .term-row textarea { grid-column: 1; }
+    .layout { padding: 14px; }
+  }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="topbar-left">
+    <a class="back-link" href="{% url 'admin:quotation_builder' %}">← Estimates</a>
+    <div class="topbar-title">
+      <h1>Project Estimator <span class="tag" id="ref-tag">{% if quote %}{{ quote.ref }}{% else %}New{% endif %}</span></h1>
+    </div>
+  </div>
+  <div class="topbar-right">
+    <button class="btn btn-secondary" type="button" data-save="cost" {% if not can_save %}disabled{% endif %}>Cost sheet</button>
+    <button class="btn btn-secondary" type="button" data-save="quote" {% if not can_save %}disabled{% endif %}>Quotation PDF</button>
+    <button class="btn btn-primary" type="button" data-save="" {% if not can_save %}disabled{% endif %}>Save</button>
+  </div>
+</header>
+
+<div class="layout">
+  <main class="form-col">
+    {% if not can_save %}<div class="readonly-note">You can view this estimate but do not have permission to save changes.</div>{% endif %}
+    <nav class="steps">
+      <a href="#sec-client">1 · Client &amp; project</a>
+      <a href="#sec-team">2 · Developer cost</a>
+      <a href="#sec-other">3 · Other costs</a>
+      <a href="#sec-pricing">4 · Profit &amp; pricing</a>
+      <a href="#sec-scope">5 · Scope of work</a>
+      <a href="#sec-terms">6 · Terms</a>
+    </nav>
+
+    <!-- 1. Client & project -->
+    <section class="card sec" id="sec-client">
+      <div class="sec-head"><div><h2><span class="n">1</span>Client &amp; project</h2><p>Who the quotation is for and what kind of project it is.</p></div></div>
+      <div class="sec-body">
+        <div class="grid2">
+          <div><label class="lbl" for="f-client_name">Client / company name <span class="req">*</span></label><input type="text" id="f-client_name" data-field="client_name" placeholder="e.g. Venad Finances Pvt Ltd"></div>
+          <div><label class="lbl" for="f-client_contact">Contact person</label><input type="text" id="f-client_contact" data-field="client_contact"></div>
+          <div><label class="lbl" for="f-client_email">Email</label><input type="text" id="f-client_email" data-field="client_email"></div>
+          <div><label class="lbl" for="f-client_phone">Phone</label><input type="text" id="f-client_phone" data-field="client_phone"></div>
+          <div class="span2"><label class="lbl" for="f-client_address">Client address</label><textarea id="f-client_address" data-field="client_address" rows="2"></textarea></div>
+          <div><label class="lbl" for="f-project_title">Project title</label><input type="text" id="f-project_title" data-field="project_title" placeholder="e.g. Corporate Website"></div>
+          <div>
+            <label class="lbl" for="f-project_type">Project type</label>
+            <select id="f-project_type" data-field="project_type">
+              {% for value, label in project_types %}<option value="{{ value }}">{{ label }}</option>{% endfor %}
+            </select>
+          </div>
+          <div id="custom-type-wrap" class="span2" hidden><label class="lbl" for="f-custom_project_type">Custom project type</label><input type="text" id="f-custom_project_type" data-field="custom_project_type" placeholder="e.g. Hospital Management System"></div>
+          <div>
+            <label class="lbl" for="f-project_id">Link to existing project</label>
+            <select id="f-project_id" data-field="project_id">
+              <option value="">— Not linked —</option>
+              {% for p in projects %}<option value="{{ p.id }}">{{ p.name }}</option>{% endfor %}
+            </select>
+          </div>
+          <div>
+            <label class="lbl" for="f-status">Status</label>
+            <select id="f-status" data-field="status">
+              {% for value, label in statuses %}<option value="{{ value }}">{{ label }}</option>{% endfor %}
+            </select>
+          </div>
+          <div><label class="lbl" for="f-quote_date">Quote date</label><input type="date" id="f-quote_date" data-field="quote_date"></div>
+          <div><label class="lbl" for="f-validity_days">Valid for (days)</label><input type="number" min="0" id="f-validity_days" data-field="validity_days"></div>
+          <div><label class="lbl" for="f-quote_ref">Quote reference</label><input type="text" id="f-quote_ref" data-field="quote_ref" placeholder="Auto: TRES-QT-0001"></div>
+          <div><label class="lbl" for="f-prepared_by">Prepared by</label><input type="text" id="f-prepared_by" data-field="prepared_by"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. Developer cost -->
+    <section class="card sec" id="sec-team">
+      <div class="sec-head">
+        <div><h2><span class="n">2</span>Developer cost</h2><p>Hours × rate for each phase and developer: this is what you pay the team.</p></div>
+        <div class="sec-tools"><button class="btn btn-sm btn-secondary" type="button" id="load-template">Load template for project type</button></div>
+      </div>
+      <div class="sec-body">
+        <table class="rows">
+          <thead><tr><th style="width:32%">Phase / module</th><th style="width:22%">Developer</th><th class="r" style="width:12%">Hours</th><th class="r" style="width:14%">Rate ₹/hr</th><th class="r" style="width:16%">Cost</th><th></th></tr></thead>
+          <tbody id="team-body"></tbody>
+          <tfoot><tr><td colspan="2">Total</td><td class="r num" id="team-hours">0 h</td><td></td><td class="r cost-cell" id="team-cost">₹0</td><td></td></tr></tfoot>
+        </table>
+        <div class="row-tools">
+          <button class="btn btn-sm btn-dashed" type="button" id="add-team">+ Add row</button>
+          <div class="rate-tool">
+            <label for="default-rate">Default rate ₹/hr</label>
+            <input type="number" min="0" id="default-rate">
+            <button class="btn btn-sm btn-secondary" type="button" id="apply-rate">Apply to all rows</button>
+          </div>
+        </div>
+        <div class="payouts">
+          <h3>Payout per developer</h3>
+          <div class="chips" id="payouts"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. Other costs -->
+    <section class="card sec" id="sec-other">
+      <div class="sec-head"><div><h2><span class="n">3</span>Other direct costs</h2><p>Hosting, domain, licences, paid plugins, stock images, API credits, freelancers.</p></div></div>
+      <div class="sec-body">
+        <table class="rows">
+          <thead><tr><th style="width:55%">Item</th><th class="r" style="width:20%">Amount ₹</th><th style="width:18%" title="List this item as its own line on the client quotation. If unticked, its cost is spread across the other lines.">Show in quote</th><th></th></tr></thead>
+          <tbody id="other-body"></tbody>
+          <tfoot><tr><td>Total</td><td class="r cost-cell" id="other-cost">₹0</td><td colspan="2"></td></tr></tfoot>
+        </table>
+        <div class="row-tools"><button class="btn btn-sm btn-dashed" type="button" id="add-other">+ Add cost</button></div>
+      </div>
+    </section>
+
+    <!-- 4. Profit & pricing -->
+    <section class="card sec" id="sec-pricing">
+      <div class="sec-head"><div><h2><span class="n">4</span>Profit &amp; pricing</h2><p>Your margin is added on top of the total cost to get the quote price.</p></div></div>
+      <div class="sec-body">
+        <div class="grid3">
+          <div>
+            <label class="lbl" for="f-contingency_pct">Contingency / buffer %</label>
+            <input type="number" min="0" step="0.5" id="f-contingency_pct" data-field="contingency_pct">
+            <div class="quick" data-quick="contingency_pct"><button type="button">0</button><button type="button">10</button><button type="button">15</button><button type="button">20</button></div>
+          </div>
+          <div>
+            <label class="lbl" for="f-profit_pct">Profit margin %</label>
+            <input type="number" min="0" step="0.5" id="f-profit_pct" data-field="profit_pct">
+            <div class="quick" data-quick="profit_pct"><button type="button">20</button><button type="button">30</button><button type="button">40</button><button type="button">50</button><button type="button">100</button></div>
+          </div>
+          <div>
+            <label class="lbl" for="f-round_to">Round quote price up to</label>
+            <select id="f-round_to" data-field="round_to">
+              {% for value, label in round_choices %}<option value="{{ value }}">{{ label }}</option>{% endfor %}
+            </select>
+          </div>
+          <div>
+            <label class="lbl" for="f-discount_amount">Discount ₹</label>
+            <input type="number" min="0" id="f-discount_amount" data-field="discount_amount">
+          </div>
+          <div>
+            <label class="lbl" for="f-gst_pct">GST %</label>
+            <input type="number" min="0" max="100" id="f-gst_pct" data-field="gst_pct">
+            <div class="quick" data-quick="gst_pct"><button type="button">0</button><button type="button">18</button></div>
+          </div>
+        </div>
+        <div class="explain" id="explain"></div>
+        <div style="margin-top:16px">
+          <div class="sub-h">Price breakdown the client will see (no hours or rates)</div>
+          <table class="preview-table"><tbody id="price-preview"></tbody></table>
+        </div>
+      </div>
+    </section>
+
+    <!-- 5. Scope of work -->
+    <section class="card sec" id="sec-scope">
+      <div class="sec-head">
+        <div><h2><span class="n">5</span>Scope of work</h2><p>Pages / modules and their features. Printed as numbered sections in the quotation.</p></div>
+      </div>
+      <div class="sec-body">
+        <label class="lbl" for="f-overview">Project overview paragraph</label>
+        <textarea id="f-overview" data-field="overview" rows="3" placeholder="Leave blank to use the standard overview paragraph."></textarea>
+        <div style="margin-top:16px" id="scope-list"></div>
+        <button class="btn btn-sm btn-dashed" type="button" id="add-scope">+ Add page / module</button>
+        <div style="margin-top:18px">
+          <label class="lbl" for="f-features">Additional features &amp; technical enhancements <span style="text-transform:none;letter-spacing:0;font-weight:400">(one per line)</span></label>
+          <textarea id="f-features" rows="4"></textarea>
+        </div>
+      </div>
+    </section>
+
+    <!-- 6. Terms -->
+    <section class="card sec" id="sec-terms">
+      <div class="sec-head"><div><h2><span class="n">6</span>Terms &amp; conditions</h2><p>Payment terms, timeline, support and validity.</p></div></div>
+      <div class="sec-body">
+        <div id="terms-list"></div>
+        <button class="btn btn-sm btn-dashed" type="button" id="add-term">+ Add term</button>
+        <div style="margin-top:16px" class="grid2">
+          <div class="span2"><label class="lbl" for="f-amc_line">AMC charge line <span style="text-transform:none;letter-spacing:0;font-weight:400">(leave blank to hide)</span></label><input type="text" id="f-amc_line" data-field="amc_line" placeholder="e.g. 8000 (CLOUD + SSL) + 4000 (SUPPORT) = 12,000 INR/YR"></div>
+          <div class="span2"><label class="lbl" for="f-internal_notes">Internal notes <span style="text-transform:none;letter-spacing:0;font-weight:400">(never shown to the client)</span></label><textarea id="f-internal_notes" data-field="internal_notes" rows="3"></textarea></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <aside>
+    <div class="card summary">
+      <div class="sum-head"><span>Estimate summary</span><span class="saved-state" id="saved-state">{% if quote %}Saved{% else %}Not saved{% endif %}</span></div>
+      <div class="sum-body">
+        <div class="sum-row"><span>Total hours</span><b id="s-hours">0 h</b></div>
+        <div class="sum-note" id="s-days"></div>
+        <div class="sum-row"><span>Developer cost</span><b id="s-dev">₹0</b></div>
+        <div class="sum-row"><span>Other costs</span><b id="s-other">₹0</b></div>
+        <div class="sum-row"><span>Contingency <em id="s-cp"></em></span><b id="s-cont">₹0</b></div>
+        <div class="sum-row total"><span>Total cost</span><b id="s-cost">₹0</b></div>
+        <div class="sum-row accent"><span>Profit <em id="s-pp"></em></span><b id="s-profit">₹0</b></div>
+        <div class="sum-row total"><span>Quote price</span><b id="s-price">₹0</b></div>
+        <div class="sum-row" id="s-disc-row"><span>Discount</span><b id="s-disc">₹0</b></div>
+        <div class="sum-row" id="s-gst-row"><span>GST <em id="s-gp"></em></span><b id="s-gst">₹0</b></div>
+      </div>
+      <div class="grand"><span>Client pays</span><b id="s-grand">₹0</b><small id="s-words"></small></div>
+      <div class="profit-box" id="profit-box"></div>
+      <div class="sum-actions">
+        <button class="btn btn-primary full" type="button" data-save="" {% if not can_save %}disabled{% endif %}>Save estimate</button>
+        <button class="btn btn-secondary" type="button" data-save="quote" {% if not can_save %}disabled{% endif %}>Quotation PDF</button>
+        <button class="btn btn-secondary" type="button" data-save="cost" {% if not can_save %}disabled{% endif %}>Cost sheet</button>
+      </div>
+    </div>
+  </aside>
+</div>
+
+<datalist id="dl-modules">{% for m in module_presets %}<option value="{{ m }}">{% endfor %}</datalist>
+<datalist id="dl-members">{% for n in member_names %}<option value="{{ n }}">{% endfor %}</datalist>
+<div class="toast" id="toast"></div>
+{% csrf_token %}
+{{ initial|json_script:"q-initial" }}
+{{ templates|json_script:"q-templates" }}
+<script>
+(function () {
+  'use strict';
+  const SAVE_URL = "{% url 'admin:quotation_builder_save' %}";
+  const CAN_SAVE = {{ can_save|yesno:"true,false" }};
+  const S = JSON.parse(document.getElementById('q-initial').textContent);
+  const TEMPLATES = JSON.parse(document.getElementById('q-templates').textContent);
+  const csrf = document.querySelector('[name=csrfmiddlewaretoken]').value;
+  const $ = (id) => document.getElementById(id);
+  let dirty = false;
+
+  // ── Formatting ──────────────────────────────────────────────────────────
+  const inr = (n) => {
+    const x = Number(n) || 0;
+    const d = Math.round(Math.abs(x) * 100) % 100 ? 2 : 0;
+    return (x < 0 ? '−₹' : '₹') + Math.abs(x).toLocaleString('en-IN', { minimumFractionDigits: d, maximumFractionDigits: d });
+  };
+  const fmtNum = (n) => (Number(n) || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 });
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+  // ── Calculation: mirror of home/quotation_calc.py ───────────────────────
+  function num(v, hi) {
+    const x = parseFloat(v);
+    if (!isFinite(x)) return 0;
+    return Math.max(0, Math.min(hi === undefined ? 1e12 : hi, x));
+  }
+  // Half-up to 2 decimals on the shortest decimal form of x, exactly like
+  // Python's Decimal(repr(x)).quantize(Decimal("0.01"), ROUND_HALF_UP).
+  function r2(x) {
+    if (!isFinite(x)) return 0;
+    const s = String(Math.abs(x));
+    if (s.indexOf('e') !== -1) return Math.round(x * 100) / 100;
+    const parts = s.split('.');
+    const frac = ((parts[1] || '') + '000').slice(0, 3);
+    let cents = parseInt(parts[0], 10) * 100 + parseInt(frac.slice(0, 2), 10);
+    if (frac.charCodeAt(2) >= 53) cents += 1;
+    return (x < 0 ? -cents : cents) / 100;
+  }
+  const whole = (x) => Math.floor(x + 0.5);
+
+  function words(n) {
+    n = Math.round(n || 0);
+    if (n <= 0) return 'Zero';
+    const ones = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve', 'Thirteen', 'Fourteen', 'Fifteen', 'Sixteen', 'Seventeen', 'Eighteen', 'Nineteen'];
+    const tens = ['', '', 'Twenty', 'Thirty', 'Forty', 'Fifty', 'Sixty', 'Seventy', 'Eighty', 'Ninety'];
+    const w = (k) => {
+      if (k < 20) return ones[k];
+      if (k < 100) return tens[Math.floor(k / 10)] + (k % 10 ? ' ' + ones[k % 10] : '');
+      if (k < 1000) return ones[Math.floor(k / 100)] + ' Hundred' + (k % 100 ? ' ' + w(k % 100) : '');
+      if (k < 100000) return w(Math.floor(k / 1000)) + ' Thousand' + (k % 1000 ? ' ' + w(k % 1000) : '');
+      if (k < 10000000) return w(Math.floor(k / 100000)) + ' Lakh' + (k % 100000 ? ' ' + w(k % 100000) : '');
+      return w(Math.floor(k / 10000000)) + ' Crore' + (k % 10000000 ? ' ' + w(k % 10000000) : '');
+    };
+    return w(n);
+  }
+
+  function calc() {
+    const cp = num(S.contingency_pct, 1000), pp = num(S.profit_pct, 1000), gp = num(S.gst_pct, 100);
+    const rt = Math.floor(num(S.round_to, 100000));
+    const modules = new Map(), members = new Map();
+    let dev = 0, hours = 0;
+    S.team_lines.forEach(ln => {
+      const h = num(ln.hours, 100000), rate = num(ln.rate, 1000000), cost = r2(h * rate);
+      const mod = String(ln.module || '').trim() || 'Development';
+      const mem = String(ln.member || '').trim() || 'Unassigned';
+      dev += cost; hours += h;
+      const m = modules.get(mod) || { hours: 0, cost: 0 }; m.hours += h; m.cost += cost; modules.set(mod, m);
+      const p = members.get(mem) || { hours: 0, cost: 0 }; p.hours += h; p.cost += cost; members.set(mem, p);
+    });
+    let other = 0;
+    const others = S.other_costs.map(o => {
+      const amount = r2(num(o.amount));
+      other += amount;
+      return { item: String(o.item || '').trim() || 'Other cost', amount, show: o.show !== false };
+    });
+    dev = r2(dev); other = r2(other);
+    const base = r2(dev + other);
+    const cont = r2(base * cp / 100);
+    const total = r2(base + cont);
+    const raw = total * (1 + pp / 100);
+    const price = (rt > 0 && raw > 0) ? Math.ceil(r2(raw) / rt - 1e-9) * rt : whole(raw);
+    const profit = r2(price - total);
+    const discount = r2(Math.min(num(S.discount_amount), price));
+    const taxable = r2(price - discount);
+    const gst = r2(taxable * gp / 100);
+    const grand = r2(taxable + gst);
+    const net = r2(taxable - total);
+
+    let rows = [...modules].map(([name, v]) => ({ name, cost: v.cost }));
+    rows = rows.concat(others.filter(o => o.show).map(o => ({ name: o.item, cost: o.amount }))).filter(r => r.cost > 0);
+    const visible = rows.reduce((s, r) => s + r.cost, 0);
+    let priceRows = [];
+    if (price > 0) {
+      if (visible <= 0) priceRows = [{ name: 'Project Design, Development & Delivery', price }];
+      else {
+        priceRows = rows.map(r => ({ name: r.name, price: whole(r.cost / visible * price) }));
+        const residual = r2(price - priceRows.reduce((s, r) => s + r.price, 0));
+        if (residual) {
+          const big = priceRows.reduce((a, b) => (b.price > a.price ? b : a));
+          big.price = r2(big.price + residual);
+        }
+      }
+    }
+    const team = [...members.keys()].filter(k => k !== 'Unassigned').length || (hours ? 1 : 0);
+    return {
+      modules, members, hours: r2(hours), dev, other, cont, total, cp, pp, gp, price, profit, discount, taxable, gst, grand, net,
+      margin: taxable > 0 ? r2(net / taxable * 100) : 0,
+      markup: total > 0 ? r2(net / total * 100) : 0,
+      priceRows, team,
+      days: hours ? Math.ceil(hours / 8) : 0,
+      parallelDays: team ? Math.ceil(hours / (8 * team)) : 0,
+    };
+  }
+
+  // ── Summary rendering ───────────────────────────────────────────────────
+  function refresh() {
+    const c = calc();
+    $('team-hours').textContent = fmtNum(c.hours) + ' h';
+    $('team-cost').textContent = inr(c.dev);
+    $('other-cost').textContent = inr(c.other);
+    S.team_lines.forEach((ln, i) => {
+      const cell = document.querySelector('#team-body tr[data-i="' + i + '"] .cost-cell');
+      if (cell) cell.textContent = inr(r2(num(ln.hours, 100000) * num(ln.rate, 1000000)));
+    });
+
+    $('payouts').innerHTML = c.members.size
+      ? [...c.members].map(([name, v]) => '<div class="chip"><b>' + esc(name) + '</b><span>' + fmtNum(r2(v.hours)) + ' h · </span>' + inr(r2(v.cost)) + '</div>').join('')
+      : '<span class="hint">Add developer rows above to see how much each person is paid.</span>';
+
+    $('s-hours').textContent = fmtNum(c.hours) + ' h';
+    $('s-days').textContent = c.hours
+      ? '≈ ' + c.days + ' working day' + (c.days === 1 ? '' : 's') + (c.team > 1 ? ' · ' + c.parallelDays + ' with ' + c.team + ' developers in parallel' : '')
+      : '';
+    $('s-dev').textContent = inr(c.dev);
+    $('s-other').textContent = inr(c.other);
+    $('s-cp').textContent = '(' + fmtNum(c.cp) + '%)';
+    $('s-cont').textContent = inr(c.cont);
+    $('s-cost').textContent = inr(c.total);
+    $('s-pp').textContent = '(' + fmtNum(c.pp) + '%)';
+    $('s-profit').textContent = inr(c.profit);
+    $('s-price').textContent = inr(c.price);
+    $('s-disc-row').style.display = c.discount ? '' : 'none';
+    $('s-disc').textContent = '−' + inr(c.discount);
+    $('s-gst-row').style.display = c.gp ? '' : 'none';
+    $('s-gp').textContent = '(' + fmtNum(c.gp) + '%)';
+    $('s-gst').textContent = inr(c.gst);
+    $('s-grand').textContent = inr(c.grand);
+    $('s-words').textContent = c.grand ? words(c.grand) + ' Rupees Only' : '';
+
+    const box = $('profit-box');
+    box.classList.toggle('loss', c.net < 0);
+    box.innerHTML = c.net < 0
+      ? 'Loss of <b>' + inr(-c.net) + '</b><br>The discount is larger than your profit. This quote is below cost.'
+      : 'Net profit <b>' + inr(c.net) + '</b><br>' + fmtNum(c.margin) + '% of the price · ' + fmtNum(c.markup) + '% markup on cost';
+
+    $('explain').innerHTML = c.total
+      ? 'Total cost <b>' + inr(c.total) + '</b> + ' + fmtNum(c.pp) + '% profit = <b>' + inr(c.price) + '</b>'
+        + (c.price !== whole(c.total * (1 + c.pp / 100)) ? ' (rounded up)' : '')
+        + '. ' + (c.discount ? 'After the ' + inr(c.discount) + ' discount, your' : 'Your')
+        + ' net profit is <b>' + inr(c.net) + '</b>: ' + fmtNum(c.margin) + '% of the price, ' + fmtNum(c.markup) + '% markup on cost.'
+        + (c.gp ? ' GST of ' + inr(c.gst) + ' is added on top and paid to the government.' : '')
+      : 'Add developer hours and rates in section 2 to calculate the price.';
+
+    $('price-preview').innerHTML = c.priceRows.length
+      ? c.priceRows.map((r, i) => '<tr><td>' + String(i + 1).padStart(2, '0') + '. ' + esc(r.name) + '</td><td>' + inr(r.price) + '</td></tr>').join('')
+        + (c.discount ? '<tr><td>Discount</td><td>−' + inr(c.discount) + '</td></tr>' : '')
+        + (c.gst ? '<tr><td>GST @ ' + fmtNum(c.gp) + '%</td><td>' + inr(c.gst) + '</td></tr>' : '')
+        + '<tr class="tot"><td>Total project cost</td><td>' + inr(c.grand) + '</td></tr>'
+      : '<tr><td class="hint">The price breakdown appears once costs are added.</td><td></td></tr>';
+  }
+
+  function markDirty() {
+    dirty = true;
+    const el = $('saved-state');
+    el.textContent = 'Unsaved changes';
+    el.classList.add('dirty');
+  }
+
+  // ── Simple fields ───────────────────────────────────────────────────────
+  document.querySelectorAll('[data-field]').forEach(el => {
+    const k = el.dataset.field;
+    el.value = S[k] == null ? '' : S[k];
+    el.addEventListener('input', () => {
+      S[k] = el.value;
+      if (k === 'project_type') toggleCustomType();
+      markDirty();
+      refresh();
+    });
+  });
+  function toggleCustomType() { $('custom-type-wrap').hidden = S.project_type !== 'OTHER'; }
+  toggleCustomType();
+
+  document.querySelectorAll('[data-quick]').forEach(group => {
+    const k = group.dataset.quick;
+    group.querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
+      S[k] = b.textContent;
+      $('f-' + k).value = b.textContent;
+      markDirty();
+      refresh();
+    }));
+  });
+
+  // ── Default rate (remembered in this browser only) ─────────────────────
+  const rateInput = $('default-rate');
+  rateInput.value = localStorage.getItem('qt_default_rate') || '250';
+  rateInput.addEventListener('input', () => localStorage.setItem('qt_default_rate', rateInput.value));
+  const defaultRate = () => num(rateInput.value, 1000000);
+  $('apply-rate').addEventListener('click', () => {
+    if (!S.team_lines.length) return;
+    if (!confirm('Set ₹' + fmtNum(defaultRate()) + '/hr on all ' + S.team_lines.length + ' developer rows?')) return;
+    S.team_lines.forEach(ln => { ln.rate = defaultRate(); });
+    renderTeam(); markDirty(); refresh();
+  });
+
+  // ── Developer rows ──────────────────────────────────────────────────────
+  function renderTeam() {
+    $('team-body').innerHTML = S.team_lines.map((ln, i) =>
+      '<tr data-i="' + i + '">'
+      + '<td><input type="text" list="dl-modules" data-k="module" value="' + esc(ln.module) + '" placeholder="e.g. Frontend Development"></td>'
+      + '<td><input type="text" list="dl-members" data-k="member" value="' + esc(ln.member) + '" placeholder="Developer name"></td>'
+      + '<td><input type="number" min="0" step="0.5" data-k="hours" value="' + esc(ln.hours) + '" style="text-align:right"></td>'
+      + '<td><input type="number" min="0" data-k="rate" value="' + esc(ln.rate) + '" style="text-align:right"></td>'
+      + '<td class="r cost-cell"></td>'
+      + '<td><button type="button" class="x" data-remove title="Remove row">×</button></td>'
+      + '</tr>').join('') || '<tr><td colspan="6" class="hint" style="padding:10px 6px">No rows yet. Use <b>Load template</b> or <b>+ Add row</b>.</td></tr>';
+  }
+  $('team-body').addEventListener('input', e => {
+    const tr = e.target.closest('tr[data-i]');
+    if (!tr || !e.target.dataset.k) return;
+    S.team_lines[+tr.dataset.i][e.target.dataset.k] = e.target.value;
+    markDirty(); refresh();
+  });
+  $('team-body').addEventListener('click', e => {
+    if (!e.target.matches('[data-remove]')) return;
+    S.team_lines.splice(+e.target.closest('tr').dataset.i, 1);
+    renderTeam(); markDirty(); refresh();
+  });
+  $('add-team').addEventListener('click', () => {
+    const last = S.team_lines[S.team_lines.length - 1];
+    S.team_lines.push({ module: '', member: last ? last.member : '', hours: '', rate: defaultRate() });
+    renderTeam(); refresh();
+    const inputs = document.querySelectorAll('#team-body tr:last-child input');
+    if (inputs[0]) inputs[0].focus();
+  });
+
+  // ── Other cost rows ─────────────────────────────────────────────────────
+  function renderOther() {
+    $('other-body').innerHTML = S.other_costs.map((o, i) =>
+      '<tr data-i="' + i + '">'
+      + '<td><input type="text" data-k="item" value="' + esc(o.item) + '" placeholder="e.g. Cloud hosting (1st year)"></td>'
+      + '<td><input type="number" min="0" data-k="amount" value="' + esc(o.amount) + '" style="text-align:right"></td>'
+      + '<td><label style="display:flex;gap:6px;align-items:center;font-size:12px;color:var(--text-muted)"><input type="checkbox" data-k="show"' + (o.show !== false ? ' checked' : '') + '> Separate line</label></td>'
+      + '<td><button type="button" class="x" data-remove title="Remove">×</button></td>'
+      + '</tr>').join('') || '<tr><td colspan="4" class="hint" style="padding:10px 6px">No other costs. Add hosting, domain or licences if this project needs them.</td></tr>';
+  }
+  $('other-body').addEventListener('input', e => {
+    const tr = e.target.closest('tr[data-i]');
+    if (!tr || !e.target.dataset.k) return;
+    const k = e.target.dataset.k;
+    S.other_costs[+tr.dataset.i][k] = k === 'show' ? e.target.checked : e.target.value;
+    markDirty(); refresh();
+  });
+  $('other-body').addEventListener('click', e => {
+    if (!e.target.matches('[data-remove]')) return;
+    S.other_costs.splice(+e.target.closest('tr').dataset.i, 1);
+    renderOther(); markDirty(); refresh();
+  });
+  $('add-other').addEventListener('click', () => {
+    S.other_costs.push({ item: '', amount: '', show: true });
+    renderOther();
+    const inputs = document.querySelectorAll('#other-body tr:last-child input');
+    if (inputs[0]) inputs[0].focus();
+  });
+
+  // ── Scope sections ──────────────────────────────────────────────────────
+  function renderScope() {
+    $('scope-list').innerHTML = S.scope_sections.map((s, i) =>
+      '<div class="scope-item" data-i="' + i + '">'
+      + '<div class="scope-head"><span class="scope-num">2.' + (i + 1) + '</span>'
+      + '<input type="text" data-k="title" value="' + esc(s.title) + '" placeholder="Page / module name, e.g. Home Page">'
+      + '<button type="button" class="x" data-move="-1" title="Move up"' + (i === 0 ? ' disabled' : '') + '>↑</button>'
+      + '<button type="button" class="x" data-move="1" title="Move down"' + (i === S.scope_sections.length - 1 ? ' disabled' : '') + '>↓</button>'
+      + '<button type="button" class="x" data-remove title="Remove">×</button></div>'
+      + '<textarea data-k="description" rows="1" placeholder="Short intro (optional)">' + esc(s.description) + '</textarea>'
+      + '<textarea data-k="items" rows="' + Math.max(3, (s.items || []).length + 1) + '" placeholder="Features, one per line">' + esc((s.items || []).join('\n')) + '</textarea>'
+      + '</div>').join('') || '<p class="hint" style="margin-bottom:10px">No pages or modules yet. Use <b>Load template</b> in section 2, or add them here.</p>';
+  }
+  $('scope-list').addEventListener('input', e => {
+    const box = e.target.closest('.scope-item');
+    if (!box || !e.target.dataset.k) return;
+    const k = e.target.dataset.k;
+    S.scope_sections[+box.dataset.i][k] = k === 'items' ? e.target.value.split('\n').map(x => x.trim()).filter(Boolean) : e.target.value;
+    markDirty();
+  });
+  $('scope-list').addEventListener('click', e => {
+    const box = e.target.closest('.scope-item');
+    if (!box) return;
+    const i = +box.dataset.i;
+    if (e.target.matches('[data-remove]')) {
+      S.scope_sections.splice(i, 1);
+    } else if (e.target.matches('[data-move]')) {
+      const j = i + (+e.target.dataset.move);
+      if (j < 0 || j >= S.scope_sections.length) return;
+      [S.scope_sections[i], S.scope_sections[j]] = [S.scope_sections[j], S.scope_sections[i]];
+    } else return;
+    renderScope(); markDirty();
+  });
+  $('add-scope').addEventListener('click', () => {
+    S.scope_sections.push({ title: '', description: '', items: [] });
+    renderScope();
+    const inputs = document.querySelectorAll('#scope-list .scope-item:last-child input');
+    if (inputs[0]) inputs[0].focus();
+  });
+
+  const featuresEl = $('f-features');
+  featuresEl.value = (S.additional_features || []).join('\n');
+  featuresEl.addEventListener('input', () => {
+    S.additional_features = featuresEl.value.split('\n').map(x => x.trim()).filter(Boolean);
+    markDirty();
+  });
+
+  // ── Terms ───────────────────────────────────────────────────────────────
+  function renderTerms() {
+    $('terms-list').innerHTML = S.terms.map((t, i) =>
+      '<div class="term-row" data-i="' + i + '">'
+      + '<input type="text" data-k="heading" value="' + esc(t.heading) + '" placeholder="Heading">'
+      + '<textarea data-k="content" rows="1" placeholder="Details">' + esc(t.content) + '</textarea>'
+      + '<button type="button" class="x" data-remove title="Remove">×</button>'
+      + '</div>').join('');
+  }
+  $('terms-list').addEventListener('input', e => {
+    const row = e.target.closest('.term-row');
+    if (!row || !e.target.dataset.k) return;
+    S.terms[+row.dataset.i][e.target.dataset.k] = e.target.value;
+    markDirty();
+  });
+  $('terms-list').addEventListener('click', e => {
+    if (!e.target.matches('[data-remove]')) return;
+    S.terms.splice(+e.target.closest('.term-row').dataset.i, 1);
+    renderTerms(); markDirty();
+  });
+  $('add-term').addEventListener('click', () => {
+    S.terms.push({ heading: '', content: '' });
+    renderTerms();
+    const inputs = document.querySelectorAll('#terms-list .term-row:last-child input');
+    if (inputs[0]) inputs[0].focus();
+  });
+
+  // ── Templates ───────────────────────────────────────────────────────────
+  $('load-template').addEventListener('click', () => {
+    const t = TEMPLATES[S.project_type] || TEMPLATES.WEBSITE;
+    const label = $('f-project_type').selectedOptions[0].textContent;
+    const hasTeam = S.team_lines.length > 0, hasScope = S.scope_sections.length > 0;
+    if ((hasTeam || hasScope) && !confirm('Replace the current developer rows' + (hasScope ? ' and scope of work' : '') + ' with the "' + label + '" template?')) return;
+    S.team_lines = t.team.map(r => ({ module: r.module, member: '', hours: r.hours, rate: defaultRate() }));
+    S.scope_sections = t.scope.map(s => ({ title: s.title, description: s.description, items: s.items.slice() }));
+    if (!S.additional_features.length || confirm('Also replace the additional features list with the template list?')) {
+      S.additional_features = t.features.slice();
+      featuresEl.value = S.additional_features.join('\n');
+    }
+    renderTeam(); renderScope(); markDirty(); refresh();
+    toast('Loaded the ' + label + ' template. Adjust hours, rates and developer names.');
+  });
+
+  // ── Save ────────────────────────────────────────────────────────────────
+  const toastEl = $('toast');
+  function toast(msg, isError) {
+    toastEl.textContent = msg;
+    toastEl.classList.toggle('error', !!isError);
+    toastEl.classList.add('show');
+    clearTimeout(toastEl._t);
+    toastEl._t = setTimeout(() => toastEl.classList.remove('show'), isError ? 4000 : 2600);
+  }
+  let saving = false;
+  function save(open) {
+    if (!CAN_SAVE || saving) return;
+    if (!String(S.client_name || '').trim()) {
+      toast('Client / company name is required', true);
+      $('f-client_name').focus();
+      return;
+    }
+    // Open the tab now (inside the click) so pop-up blockers allow it.
+    const win = open ? window.open('about:blank', '_blank') : null;
+    saving = true;
+    document.querySelectorAll('[data-save]').forEach(b => { b.disabled = true; });
+    fetch(SAVE_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrf },
+      body: JSON.stringify(S),
+    })
+      .then(r => r.json().catch(() => ({ success: false, error: 'Server error (' + r.status + ')' })))
+      .then(res => {
+        if (!res.success) { if (win) win.close(); toast(res.error || 'Save failed', true); return; }
+        dirty = false;
+        S.id = res.id;
+        $('ref-tag').textContent = res.ref;
+        document.title = res.ref + ' — Project Estimator';
+        const st = $('saved-state'); st.textContent = 'Saved'; st.classList.remove('dirty');
+        if (window.location.pathname !== res.edit_url) history.replaceState(null, '', res.edit_url);
+        if (win) win.location.href = open === 'cost' ? res.cost_sheet_url : res.quotation_url;
+        toast(res.message);
+      })
+      .catch(() => { if (win) win.close(); toast('Network error. Nothing was saved.', true); })
+      .finally(() => {
+        saving = false;
+        document.querySelectorAll('[data-save]').forEach(b => { b.disabled = false; });
+      });
+  }
+  document.querySelectorAll('[data-save]').forEach(b => b.addEventListener('click', () => save(b.dataset.save)));
+  document.addEventListener('keydown', e => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); save(''); }
+  });
+  window.addEventListener('beforeunload', e => { if (dirty) { e.preventDefault(); e.returnValue = ''; } });
+
+  renderTeam(); renderOther(); renderScope(); renderTerms(); refresh();
+})();
+</script>
+</body>
+</html>
