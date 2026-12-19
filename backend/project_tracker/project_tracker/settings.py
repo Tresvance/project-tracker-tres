@@ -117,6 +117,10 @@ USE_I18N = True
 
 USE_TZ = True
 
+# The migrations use BigAutoField. Django 6 defaults to it, but the server runs
+# Django 5.2 (Python < 3.12), whose default is AutoField, so set it explicitly.
+DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
+
 
 # Static files (CSS, JavaScript, Images)
 # https://docs.djangoproject.com/en/6.0/howto/static-files/

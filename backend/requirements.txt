@@ -1,5 +1,12 @@
 asgiref==3.11.0
-Django==6.0.1
+# Django 6 needs Python 3.12+. The server runs an older Python, so it gets
+# Django 5.2 LTS; machines on Python 3.12+ keep Django 6.0.1.
+Django==6.0.1; python_version >= "3.12"
+Django>=5.2,<5.3; python_version < "3.12"
 djangorestframework==3.16.1
 sqlparse==0.5.5
 tzdata==2025.3
+# Used by the admin (Deploy Center SSH, GitHub sync, billing dates).
+paramiko
+requests
+python-dateutil
