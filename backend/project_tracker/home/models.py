@@ -753,9 +753,12 @@ class TaskWorkLog(models.Model):
     task = models.ForeignKey(Task, on_delete=models.PROTECT, related_name="work_logs")
     developer = models.ForeignKey(Developer, on_delete=models.PROTECT, related_name="work_logs")
     work_date = models.DateField("Date")
-    start_time = models.TimeField("From")
-    end_time = models.TimeField("To")
-    hours = models.DecimalField(max_digits=5, decimal_places=2, default=0, editable=False)
+    start_time = models.TimeField("From", null=True, blank=True)
+    end_time = models.TimeField("To", null=True, blank=True)
+    hours = models.DecimalField(
+        "Hours", max_digits=5, decimal_places=2, blank=True,
+        help_text="Hours worked. Leave it empty to work it out from From and To.",
+    )
     description = models.TextField("Work done")
     task_status = models.CharField(
         max_length=50, blank=True, help_text="Task status the developer chose with this entry.",
@@ -783,15 +786,53 @@ class TaskWorkLog(models.Model):
         return (Decimal(minutes) / Decimal(60)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
     def clean(self):
+        """The hours are typed in, or worked out from From and To (both optional, but both or neither)."""
+        from decimal import Decimal, InvalidOperation
         from django.core.exceptions import ValidationError
+        from django.db.models import Sum
+        from .work import fmt_hours
         errors = {}
-        if self.start_time and self.end_time:
-            if self.end_time <= self.start_time:
+        start, end = self.start_time, self.end_time
+        span = None
+        if (start is None) != (end is None):
+            errors["end_time" if start is not None else "start_time"] = \
+                "Enter both 'From' and 'To', or leave both empty."
+        elif start is not None:
+            if end <= start:
                 errors["end_time"] = ("'To' must be after 'From'. For work past midnight, "
                                       "add one entry up to 11:59 PM and another from 12:00 AM the next day.")
-            elif self.hours_between(self.start_time, self.end_time) > self.MAX_HOURS:
+            elif self.hours_between(start, end) > self.MAX_HOURS:
                 errors["end_time"] = f"One entry can't be longer than {self.MAX_HOURS} hours."
-        if not errors and self.developer_id and self.work_date and self.start_time and self.end_time:
+            else:
+                span = self.hours_between(start, end)
+
+        if self.hours in (None, ""):
+            if span is not None:
+                self.hours = span
+            elif start is None and end is None:
+                errors["hours"] = "Enter the hours you worked (or the From and To times)."
+        else:
+            try:
+                self.hours = Decimal(str(self.hours)).quantize(Decimal("0.01"))
+            except InvalidOperation:
+                errors["hours"] = "Enter the hours as a number, e.g. 2.5."
+            else:
+                if self.hours <= 0:
+                    errors["hours"] = "The hours must be more than 0."
+                elif self.hours > self.MAX_HOURS:
+                    errors["hours"] = f"One entry can't be more than {self.MAX_HOURS} hours."
+                elif span is not None and self.hours > span:
+                    errors["hours"] = (f"That's more than the time between From and To ({fmt_hours(span)} h). "
+                                       "Fix the hours or the times.")
+
+        if not errors and self.developer_id and self.work_date and self.hours:
+            same_day = TaskWorkLog.objects.filter(developer_id=self.developer_id, work_date=self.work_date) \
+                                          .exclude(pk=self.pk)
+            day_total = (same_day.aggregate(t=Sum("hours"))["t"] or 0) + self.hours
+            if day_total > 24:
+                errors["hours"] = (f"That makes {fmt_hours(day_total)} h on {self.work_date:%d/%m/%Y} "
+                                   "in total, more than 24 hours.")
+        if not errors and self.developer_id and self.work_date and start is not None and end is not None:
             clash = (TaskWorkLog.objects
                      .filter(developer_id=self.developer_id, work_date=self.work_date,
                              start_time__lt=self.end_time, end_time__gt=self.start_time)
@@ -806,8 +847,17 @@ class TaskWorkLog(models.Model):
             raise ValidationError(errors)
 
     def save(self, *args, **kwargs):
-        self.hours = self.hours_between(self.start_time, self.end_time)
+        if self.hours in (None, ""):
+            self.hours = self.hours_between(self.start_time, self.end_time)
         super().save(*args, **kwargs)
+
+    @property
+    def time_range(self):
+        """"9:00 AM – 11:30 AM", or "" when only the hours were entered."""
+        from .work import fmt_time12
+        if self.start_time is None or self.end_time is None:
+            return ""
+        return f"{fmt_time12(self.start_time)} – {fmt_time12(self.end_time)}"
 
 
 # ── Uploaded project documents (old quotations, pricing, invoices) ───────────

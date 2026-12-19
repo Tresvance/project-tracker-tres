@@ -1,6 +1,6 @@
 """Developer pages reached from the task email (no admin login: the link is the key).
 
-/api/work/<token>/      one task: details, checklist, log time, own entries
+/api/work/<token>/      one task: details, checklist, log hours, own entries
 /api/work/me/<token>/   all of a developer's tasks and recent entries
 """
 from datetime import date, time, timedelta
@@ -53,9 +53,9 @@ def _parse_time(value):
     return parsed.replace(second=0, microsecond=0)
 
 
-def _time_field(post, prefix, values, errors, missing):
-    """Read a From / To time picked as hour, minutes and AM/PM ({prefix}_hour, _minute, _ampm).
-    A plain 24-hour {prefix}_time ("21:05") is accepted too. Fills values for redisplay."""
+def _time_field(post, prefix, values, errors):
+    """Read an optional From / To time picked as hour, minutes and AM/PM ({prefix}_hour, _minute, _ampm).
+    A plain 24-hour {prefix}_time ("21:05") is accepted too. None when left empty. Fills values for redisplay."""
     parts = {p: post.get(f"{prefix}_{p}", "").strip() for p in ("hour", "minute", "ampm")}
     parts["ampm"] = parts["ampm"].upper()
     raw = post.get(f"{prefix}_time", "").strip()
@@ -66,9 +66,8 @@ def _time_field(post, prefix, values, errors, missing):
     else:
         parsed = work.time_from_12h(parts["hour"], parts["minute"], parts["ampm"])
     values.update({f"{prefix}_{p}": v for p, v in parts.items()})
-    if parsed is None:
-        errors[f"{prefix}_time"] = missing if not (raw or any(parts.values())) else \
-            "Choose the hour, the minutes and AM or PM."
+    if parsed is None and (raw or any(parts.values())):
+        errors[f"{prefix}_time"] = "Choose the hour, the minutes and AM or PM (or leave all three empty)."
     return parsed
 
 
@@ -76,7 +75,7 @@ def _log_entry(request, assignment):
     """Validate and save a time entry from the task page. Returns (errors, values)."""
     task, developer = assignment.task, assignment.developer
     values = {key: request.POST.get(key, "").strip()
-              for key in ("work_date", "description", "task_status")}
+              for key in ("work_date", "hours", "description", "task_status")}
     errors = {}
     today = work.local_today()
     oldest = today - timedelta(days=getattr(settings, "WORK_LOG_DAYS_BACK", 31))
@@ -89,8 +88,18 @@ def _log_entry(request, assignment):
     elif work_date < oldest:
         errors["work_date"] = (f"Dates before {oldest:%d/%m/%Y} can't be logged here. "
                                "Ask your project manager to add them.")
-    start = _time_field(request.POST, "start", values, errors, "Enter the time you started.")
-    end = _time_field(request.POST, "end", values, errors, "Enter the time you finished.")
+    start = _time_field(request.POST, "start", values, errors)
+    end = _time_field(request.POST, "end", values, errors)
+    times_ok = "start_time" not in errors and "end_time" not in errors
+    if times_ok and (start is None) != (end is None):
+        errors["end_time" if start else "start_time"] = "Choose both 'From' and 'To', or leave both empty."
+    hours = None
+    if values["hours"]:
+        hours = work.parse_hours(values["hours"])
+        if hours is None:
+            errors["hours"] = "Enter the hours like 2.5 or 2:30 (two and a half hours)."
+    elif times_ok and start is None and end is None:
+        errors["hours"] = "Enter the hours you worked."
     description = values["description"]
     if len(description) < DESCRIPTION_MIN:
         errors["description"] = "Describe what you did (a few words at least)."
@@ -102,8 +111,8 @@ def _log_entry(request, assignment):
     if errors:
         return errors, values
 
-    entry = TaskWorkLog(task=task, developer=developer, work_date=work_date, start_time=start,
-                        end_time=end, description=description, task_status=status, source="LINK")
+    entry = TaskWorkLog(task=task, developer=developer, work_date=work_date, start_time=start, end_time=end,
+                        hours=hours, description=description, task_status=status, source="LINK")
     with transaction.atomic():
         try:
             entry.full_clean()
@@ -111,8 +120,9 @@ def _log_entry(request, assignment):
             return {k: " ".join(v) for k, v in exc.message_dict.items()}, values
         entry.save()
         new_status = status or ("In Progress" if task.status == "To Do" else "")
-        work.add_activity(task, f"Logged {work.fmt_hours(entry.hours)} h on {work_date:%d/%m/%Y} "
-                                f"({work.fmt_time12(start)} – {work.fmt_time12(end)})", developer.name)
+        when = f" ({entry.time_range})" if entry.time_range else ""
+        work.add_activity(task, f"Logged {work.fmt_hours(entry.hours)} h on {work_date:%d/%m/%Y}{when}",
+                          developer.name)
         fields = ["activity_log"]
         if new_status and new_status != task.status:
             work.add_activity(task, f"Status changed to {new_status}", developer.name)
@@ -188,7 +198,7 @@ def task_page(request, token):
     if not values:
         values = {"work_date": work.local_today().isoformat(), "description": "", "task_status": ""}
     now = timezone.now()
-    entries = list(task.work_logs.filter(developer=developer).order_by("-work_date", "-start_time"))
+    entries = list(task.work_logs.filter(developer=developer).order_by("-work_date", "-start_time", "-created_at"))
     for entry in entries:
         entry.deletable = work.can_delete(entry, now)
     mine = sum((e.hours for e in entries), 0)
@@ -246,7 +256,7 @@ def developer_home(request, token):
         a.overdue = bool(a.task.due_date and a.task.due_date < today and a.task.status != "Completed")
         (done_rows if a.task.status == "Completed" else open_rows).append(a)
     tokens = {a.task_id: a.token for a in assignments}
-    recent = list(logs.select_related("task__project").order_by("-work_date", "-start_time")[:12])
+    recent = list(logs.select_related("task__project").order_by("-work_date", "-start_time", "-created_at")[:12])
     for entry in recent:
         entry.token = tokens.get(entry.task_id)  # None if the developer's link to that task was switched off
     context = {

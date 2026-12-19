@@ -1,12 +1,15 @@
 """Task links for developers: personal links, time entries, task email.
 
 Each developer assigned to a task (TaskAssignment) gets a secret link to it by
-email. On that page (work_views.task_page) they log the date, time from / to and
-the work done (TaskWorkLog). Nobody needs an admin account for this: the link
+email. On that page (work_views.task_page) they log the date, the hours worked
+(typed in, or worked out from an optional time from / to) and the work done
+(TaskWorkLog). Nobody needs an admin account for this: the link
 itself is the key, so it is long, random, and can be switched off or reset.
 """
 import base64
+import re
 from datetime import time, timedelta
+from decimal import ROUND_HALF_UP, Decimal
 from email.utils import make_msgid, parseaddr
 from functools import lru_cache
 from pathlib import Path
@@ -76,6 +79,32 @@ def to_int(value):
         return int(str(value).strip())
     except (TypeError, ValueError):
         return 0
+
+
+_HOUR_WORDS = r"(?:h|hr|hrs|hour|hours)"
+_MINUTE_WORDS = r"(?:m|min|mins|minute|minutes)"
+
+
+def parse_hours(text):
+    """Hours typed on the task page -> Decimal (2 decimals); None when it isn't understood.
+
+    "2.5", "2,5", ".5", "2" and "2.5h" are hours; "2:30" is hours:minutes; "2h 30m", "2h30", "2h", "45m" also work.
+    """
+    s = re.sub(r"\s+", "", str(text or "").lower()).replace(",", ".")
+    if not s:
+        return None
+    m = re.fullmatch(r"(\d{1,2}):([0-5]\d)", s)
+    if m:
+        value = Decimal(m[1]) + Decimal(m[2]) / 60
+    elif m := re.fullmatch(r"(\d{1,2}(?:\.\d{1,2})?|\.\d{1,2})" + _HOUR_WORDS + "?", s):
+        value = Decimal(m[1])
+    elif m := re.fullmatch(r"(\d{1,2})" + _HOUR_WORDS + r"([0-5]?\d)", s):
+        value = Decimal(m[1]) + Decimal(m[2]) / 60
+    elif (m := re.fullmatch(rf"(?:(\d{{1,2}}){_HOUR_WORDS})?(?:(\d{{1,3}}){_MINUTE_WORDS})?", s)) and (m[1] or m[2]):
+        value = Decimal(m[1] or 0) + Decimal(m[2] or 0) / 60
+    else:
+        return None
+    return value.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
 
 def fmt_hours(value):

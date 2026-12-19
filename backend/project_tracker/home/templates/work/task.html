@@ -47,7 +47,7 @@
 
 <section class="card" id="log">
   <h2>Log your time</h2>
-  <p class="hint">Add an entry for each block of work: the date, when you started and finished, and what you did.</p>
+  <p class="hint">Add an entry for each block of work: the date, the hours you worked and what you did. From and To are optional: pick them and the hours are filled in for you.</p>
   <form method="post" novalidate>
     {% csrf_token %}
     <input type="hidden" name="action" value="log">
@@ -56,15 +56,19 @@
         <input type="date" name="work_date" value="{{ values.work_date }}" min="{{ oldest|date:'Y-m-d' }}" max="{{ today|date:'Y-m-d' }}" required>
         {% if errors.work_date %}<em class="err">{{ errors.work_date }}</em>{% endif %}
       </label>
-      <div class="f tf{% if errors.start_time %} has-err{% endif %}"><span>From</span>
+      <label class="f{% if errors.hours %} has-err{% endif %}"><span>Hours worked</span>
+        <input type="text" name="hours" id="t-hours" value="{{ values.hours }}" inputmode="decimal" autocomplete="off" maxlength="12" placeholder="e.g. 2.5">
+        <em class="note" id="t-hours-note">2:30 = 2½ hours</em>
+        {% if errors.hours %}<em class="err">{{ errors.hours }}</em>{% endif %}
+      </label>
+      <div class="f tf{% if errors.start_time %} has-err{% endif %}"><span>From <i>(optional)</i></span>
         {% include "work/_time_select.html" with prefix="start" label="From" hour=values.start_hour minute=values.start_minute ampm=values.start_ampm %}
         {% if errors.start_time %}<em class="err">{{ errors.start_time }}</em>{% endif %}
       </div>
-      <div class="f tf{% if errors.end_time %} has-err{% endif %}"><span>To</span>
+      <div class="f tf{% if errors.end_time %} has-err{% endif %}"><span>To <i>(optional)</i></span>
         {% include "work/_time_select.html" with prefix="end" label="To" hour=values.end_hour minute=values.end_minute ampm=values.end_ampm %}
         {% if errors.end_time %}<em class="err">{{ errors.end_time }}</em>{% endif %}
       </div>
-      <div class="f"><span>Hours</span><output class="hours" id="t-hours">—</output></div>
     </div>
     <label class="f{% if errors.description %} has-err{% endif %}"><span>Work done</span>
       <textarea name="description" rows="4" maxlength="4000" required placeholder="What did you do? e.g. Built the login API and its tests; fixed the date filter on the orders page.">{{ values.description }}</textarea>
@@ -94,7 +98,7 @@
         {% for e in entries %}
         <tr>
           <td class="nw">{{ e.work_date|date:"D d M Y" }}</td>
-          <td class="nw" data-label="Time">{{ e.start_time|time12 }} – {{ e.end_time|time12 }}</td>
+          <td class="nw" data-label="Time">{{ e.time_range|default:"—" }}</td>
           <td class="r mono" data-label="Hours"><b>{{ e.hours|hours }}</b></td>
           <td class="wd">{{ e.description|linebreaksbr }}{% if e.source == "ADMIN" %}<div class="sub">Added by the project manager</div>{% endif %}</td>
           <td class="nw">{% if e.deletable %}
@@ -118,23 +122,27 @@
 {% block scripts %}
 <script>
 (function () {
-  var out = document.getElementById("t-hours");
+  // Picking From and To fills in "Hours worked" (unless the developer typed their own figure).
+  var box = document.getElementById("t-hours"), note = document.getElementById("t-hours-note");
+  var hint = note.textContent, filled = "";
   function mins(prefix) {
-    var box = document.querySelector('[data-time="' + prefix + '"]');
-    var h = box.querySelector('[name$="_hour"]').value, m = box.querySelector('[name$="_minute"]').value,
-        ap = box.querySelector('[name$="_ampm"]').value;
+    var tp = document.querySelector('[data-time="' + prefix + '"]');
+    var h = tp.querySelector('[name$="_hour"]').value, m = tp.querySelector('[name$="_minute"]').value,
+        ap = tp.querySelector('[name$="_ampm"]').value;
     if (!h || !m || !ap) return null;
     return ((+h % 12) + (ap === "PM" ? 12 : 0)) * 60 + (+m);
   }
   function update() {
     var a = mins("start"), b = mins("end");
-    out.classList.remove("bad");
-    if (a === null || b === null) { out.textContent = "—"; return; }
-    if (b <= a) { out.textContent = "'To' must be after 'From'"; out.classList.add("bad"); return; }
-    var d = b - a, h = Math.floor(d / 60), m = d % 60;
-    out.textContent = (Math.round(d / 60 * 100) / 100) + " h" + (m ? "  (" + h + "h " + m + "m)" : "");
+    note.classList.remove("bad");
+    if (a === null || b === null) { note.textContent = hint; return; }
+    if (b <= a) { note.textContent = "'To' must be after 'From'"; note.classList.add("bad"); return; }
+    var d = b - a, h = Math.floor(d / 60), m = d % 60, hours = String(Math.round(d / 60 * 100) / 100);
+    if (!box.value.trim() || box.value === filled) { box.value = hours; filled = hours; }
+    note.textContent = "From – To = " + hours + " h" + (m && h ? " (" + h + "h " + m + "m)" : "");
   }
   document.querySelectorAll(".tp select").forEach(function (s) { s.addEventListener("change", update); });
+  box.addEventListener("input", update);
   update();
 })();
 </script>

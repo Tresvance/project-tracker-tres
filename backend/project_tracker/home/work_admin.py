@@ -1,7 +1,7 @@
 """Admin: tasks with assigned developers, developers, and task timesheets.
 
 Create a task, add developers in its "Developers" table and save: each developer
-is emailed a personal link to the task, where they log their time (work_views).
+is emailed a personal link to the task, where they log their hours (work_views).
 """
 from datetime import date
 
@@ -34,6 +34,8 @@ def _hours_sum(queryset_filter):
 
 
 def _time_range(entry):
+    if entry.start_time is None or entry.end_time is None:
+        return "—"
     return f"{entry.start_time:%H:%M}–{entry.end_time:%H:%M}"
 
 
@@ -335,8 +337,23 @@ class DeveloperAdmin(admin.ModelAdmin):
 
 
 # ── Task timesheets ───────────────────────────────────────────────────────────
+class TaskWorkLogAdminForm(forms.ModelForm):
+    class Meta:
+        model = TaskWorkLog
+        fields = "__all__"
+
+    def clean(self):
+        data = super().clean()
+        # The times were changed but the hours left as they were: work the hours out from the new times.
+        if self.instance.pk and {"start_time", "end_time"} & set(self.changed_data) \
+                and "hours" not in self.changed_data:
+            data["hours"] = None
+        return data
+
+
 @admin.register(TaskWorkLog)
 class TaskWorkLogAdmin(admin.ModelAdmin):
+    form = TaskWorkLogAdminForm
     change_list_template = "admin/home/taskworklog/change_list.html"
     list_display = ("work_date", "developer", "task_display", "time_range", "hours", "work_done")
     list_filter = ("developer", "task__project", "source")
@@ -346,7 +363,7 @@ class TaskWorkLogAdmin(admin.ModelAdmin):
     autocomplete_fields = ("task", "developer")
     fields = ("task", "developer", "work_date", ("start_time", "end_time"), "hours", "description", "task_status",
               "source", "created_at", "updated_at")
-    readonly_fields = ("hours", "source", "created_at", "updated_at")
+    readonly_fields = ("source", "created_at", "updated_at")
 
     @admin.display(description="Project / Task", ordering="task__project__name")
     def task_display(self, obj):

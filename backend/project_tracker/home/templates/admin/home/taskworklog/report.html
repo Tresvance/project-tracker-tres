@@ -90,7 +90,7 @@
   <tbody>
     {% for e in g.entries %}
     <tr><td class="nw">{{ e.work_date|date:"d/m/Y" }}</td><td><span class="t">{{ e.task.name }}</span><div class="d">{{ e.task.project.name }}</div></td>
-      <td class="nw">{{ e.start_time|time:"H:i" }}–{{ e.end_time|time:"H:i" }}</td><td class="r">{{ e.hours|hours }}</td><td class="wd">{{ e.description }}</td></tr>
+      <td class="nw">{% if e.start_time %}{{ e.start_time|time:"H:i" }}–{{ e.end_time|time:"H:i" }}{% else %}—{% endif %}</td><td class="r">{{ e.hours|hours }}</td><td class="wd">{{ e.description }}</td></tr>
     {% endfor %}
   </tbody>
 </table>
