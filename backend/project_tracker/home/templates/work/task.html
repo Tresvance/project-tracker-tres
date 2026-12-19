@@ -1,0 +1,134 @@
+{% extends "work/base.html" %}
+{% load work_tags %}
+{% block title %}{{ task.name }}{% endblock %}
+{% block top_right %}<span class="who">{{ developer.name }}</span><a class="btn ghost sm" href="{{ home_url }}">All my tasks</a>{% endblock %}
+
+{% block content %}
+<section class="card">
+  <div class="eyebrow">{{ task.project.name }}{% if task.milestone %} · {{ task.milestone }}{% endif %}</div>
+  <h1>{{ task.name }}</h1>
+  <div class="badges">
+    <span class="badge pri-{{ task.priority|lower }}">{{ task.priority }} priority</span>
+    <span class="badge st-{{ task.status|slugify }}">{{ task.status }}</span>
+    {% if overdue %}<span class="badge danger">Overdue</span>{% endif %}
+  </div>
+  <div class="facts">
+    <div><span>Due date</span><b>{% if task.due_date %}{{ task.due_date|date:"d M Y" }}{% else %}—{% endif %}</b></div>
+    <div><span>Estimated</span><b>{% if task.estimated_hours %}{{ estimate }} h{% else %}—{% endif %}</b></div>
+    <div><span>Logged by you</span><b>{{ mine }} h</b></div>
+    <div><span>Logged in total</span><b>{{ total }} h</b></div>
+  </div>
+  {% if progress is not None %}
+  <div class="bar{% if over %} over{% endif %}"><i style="width:{{ progress }}%"></i></div>
+  <div class="bar-note{% if over %} over{% endif %}">{% if over %}Over the estimate: {{ total }} h logged of {{ estimate }} h.{% else %}{{ progress }}% of the estimated hours used.{% endif %}</div>
+  {% endif %}
+  {% if task.description %}<div class="desc">{{ task.description|urlize|linebreaksbr }}</div>{% endif %}
+</section>
+
+{% if checklist %}
+<section class="card" id="checklist">
+  <h2>Checklist <small>{{ checklist_done }} of {{ checklist|length }} done</small></h2>
+  <ul class="checks">
+    {% for item in checklist %}
+    <li>
+      <form method="post">{% csrf_token %}
+        <input type="hidden" name="action" value="checklist">
+        <input type="hidden" name="index" value="{{ forloop.counter0 }}">
+        <input type="hidden" name="checked" value="{% if item.checked %}0{% else %}1{% endif %}">
+        <button type="submit" class="check{% if item.checked %} on{% endif %}" aria-pressed="{% if item.checked %}true{% else %}false{% endif %}">
+          <span class="box"></span><span class="txt">{{ item.text }}</span>
+        </button>
+      </form>
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+
+<section class="card" id="log">
+  <h2>Log your time</h2>
+  <p class="hint">Add an entry for each block of work: the date, when you started and finished, and what you did.</p>
+  <form method="post" novalidate>
+    {% csrf_token %}
+    <input type="hidden" name="action" value="log">
+    <div class="grid">
+      <label class="f{% if errors.work_date %} has-err{% endif %}"><span>Date</span>
+        <input type="date" name="work_date" value="{{ values.work_date }}" min="{{ oldest|date:'Y-m-d' }}" max="{{ today|date:'Y-m-d' }}" required>
+        {% if errors.work_date %}<em class="err">{{ errors.work_date }}</em>{% endif %}
+      </label>
+      <label class="f{% if errors.start_time %} has-err{% endif %}"><span>From</span>
+        <input type="time" name="start_time" id="t-from" value="{{ values.start_time }}" step="60" required>
+        {% if errors.start_time %}<em class="err">{{ errors.start_time }}</em>{% endif %}
+      </label>
+      <label class="f{% if errors.end_time %} has-err{% endif %}"><span>To</span>
+        <input type="time" name="end_time" id="t-to" value="{{ values.end_time }}" step="60" required>
+        {% if errors.end_time %}<em class="err">{{ errors.end_time }}</em>{% endif %}
+      </label>
+      <div class="f"><span>Hours</span><output class="hours" id="t-hours" for="t-from t-to">—</output></div>
+    </div>
+    <label class="f{% if errors.description %} has-err{% endif %}"><span>Work done</span>
+      <textarea name="description" rows="4" maxlength="4000" required placeholder="What did you do? e.g. Built the login API and its tests; fixed the date filter on the orders page.">{{ values.description }}</textarea>
+      {% if errors.description %}<em class="err">{{ errors.description }}</em>{% endif %}
+    </label>
+    <div class="row-end">
+      <label class="f status{% if errors.task_status %} has-err{% endif %}"><span>Task status after this work</span>
+        <select name="task_status">
+          <option value="">No change ({{ task.status }})</option>
+          {% for s in statuses %}{% if s != task.status %}<option value="{{ s }}"{% if values.task_status == s %} selected{% endif %}>{{ s }}</option>{% endif %}{% endfor %}
+        </select>
+        {% if errors.task_status %}<em class="err">{{ errors.task_status }}</em>{% endif %}
+      </label>
+      <button class="btn primary" type="submit">Save time entry</button>
+    </div>
+    {% if errors %}<p class="err-sum">Nothing was saved. Please fix the fields marked in red.</p>{% endif %}
+  </form>
+</section>
+
+<section class="card" id="entries">
+  <h2>Your entries <small>{{ mine }} h on this task</small></h2>
+  {% if entries %}
+  <div class="table-wrap">
+    <table class="entries">
+      <thead><tr><th>Date</th><th>Time</th><th class="r">Hours</th><th>Work done</th><th></th></tr></thead>
+      <tbody>
+        {% for e in entries %}
+        <tr>
+          <td class="nw">{{ e.work_date|date:"D d M Y" }}</td>
+          <td class="nw mono" data-label="Time">{{ e.start_time|time:"H:i" }}–{{ e.end_time|time:"H:i" }}</td>
+          <td class="r mono" data-label="Hours"><b>{{ e.hours|hours }}</b></td>
+          <td class="wd">{{ e.description|linebreaksbr }}{% if e.source == "ADMIN" %}<div class="sub">Added by the project manager</div>{% endif %}</td>
+          <td class="nw">{% if e.deletable %}
+            <form method="post" onsubmit="return confirm('Delete this entry?');">{% csrf_token %}
+              <input type="hidden" name="action" value="delete"><input type="hidden" name="entry" value="{{ e.pk }}">
+              <button type="submit" class="link-danger">Delete</button>
+            </form>{% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p class="hint" style="margin:12px 0 0">You can delete an entry for {{ edit_hours }} hours after saving it. For anything else, ask your project manager.</p>
+  {% else %}
+  <p class="empty">No time logged on this task yet.</p>
+  {% endif %}
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  var from = document.getElementById("t-from"), to = document.getElementById("t-to"), out = document.getElementById("t-hours");
+  function mins(v) { var p = (v || "").split(":"); return p.length < 2 ? null : (+p[0]) * 60 + (+p[1]); }
+  function update() {
+    var a = mins(from.value), b = mins(to.value);
+    out.classList.remove("bad");
+    if (a === null || b === null) { out.textContent = "—"; return; }
+    if (b <= a) { out.textContent = "'To' must be after 'From'"; out.classList.add("bad"); return; }
+    var d = b - a, h = Math.floor(d / 60), m = d % 60;
+    out.textContent = (Math.round(d / 60 * 100) / 100) + " h" + (m ? "  (" + h + "h " + m + "m)" : "");
+  }
+  from.addEventListener("input", update); to.addEventListener("input", update); update();
+})();
+</script>
+{% endblock %}

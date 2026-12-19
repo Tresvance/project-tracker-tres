@@ -289,7 +289,10 @@ class Task(models.Model):
     milestone = models.CharField(max_length=150, blank=True)
     description = models.TextField(blank=True)
     checklist = models.JSONField(default=list, blank=True)
-    assigned_to = models.CharField(max_length=150)
+    assigned_to = models.CharField(
+        max_length=150, blank=True,
+        help_text="Filled in from the developers assigned below.",
+    )
     assigned_by = models.CharField(max_length=150, default="Jibin Jose")
     priority = models.CharField(max_length=20, choices=PRIORITY_CHOICES, default="Low")
     due_date = models.DateField(null=True, blank=True)
@@ -675,4 +678,128 @@ class Invoice(models.Model):
             if m:
                 last = max(last, int(m.group(1)))
         return f"{INVOICE_PREFIX}{last + 1:04d}"
+
+
+# ── Task links & task timesheets ──────────────────────────────────────────────
+# Each developer assigned to a task gets a personal link to it by email. On that
+# page they log the date, time from / to and the work done. Separate from the
+# older Timesheet / TimesheetTask models (GitHub and manual project timesheets).
+def _new_access_token():
+    import secrets
+    return secrets.token_urlsafe(24)
+
+
+class Developer(models.Model):
+    name = models.CharField(max_length=150)
+    email = models.EmailField(unique=True, help_text="Task links are emailed here.")
+    phone = models.CharField(max_length=30, blank=True)
+    role = models.CharField(max_length=100, blank=True, help_text='e.g. "Frontend developer"')
+    is_active = models.BooleanField(
+        "Active", default=True, help_text="Inactive developers can't open their links or log time.",
+    )
+    access_token = models.CharField(max_length=64, unique=True, default=_new_access_token, editable=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["name"]
+        verbose_name = "Developer"
+        verbose_name_plural = "Developers"
+
+    def __str__(self):
+        return self.name
+
+    def reset_links(self):
+        """New secret links for this developer: the old ones stop working."""
+        self.access_token = _new_access_token()
+        self.save(update_fields=["access_token"])
+        for assignment in self.assignments.all():
+            assignment.token = _new_access_token()
+            assignment.save(update_fields=["token"])
+
+
+class TaskAssignment(models.Model):
+    task = models.ForeignKey(Task, on_delete=models.CASCADE, related_name="assignments")
+    developer = models.ForeignKey(Developer, on_delete=models.PROTECT, related_name="assignments")
+    token = models.CharField(max_length=64, unique=True, default=_new_access_token, editable=False)
+    is_active = models.BooleanField(
+        "Link active", default=True, help_text="Untick to switch this developer's task link off.",
+    )
+    email_sent_at = models.DateTimeField(null=True, blank=True)
+    email_count = models.PositiveIntegerField(default=0)
+    email_error = models.TextField(blank=True)
+    first_opened_at = models.DateTimeField(null=True, blank=True)
+    last_opened_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["developer__name"]
+        constraints = [models.UniqueConstraint(fields=["task", "developer"], name="unique_task_developer")]
+        verbose_name = "Assigned developer"
+        verbose_name_plural = "Assigned developers"
+
+    def __str__(self):
+        return f"{self.developer} — {self.task}"
+
+
+class TaskWorkLog(models.Model):
+    SOURCE_CHOICES = [("LINK", "Developer link"), ("ADMIN", "Admin")]
+    MAX_HOURS = 16
+
+    task = models.ForeignKey(Task, on_delete=models.PROTECT, related_name="work_logs")
+    developer = models.ForeignKey(Developer, on_delete=models.PROTECT, related_name="work_logs")
+    work_date = models.DateField("Date")
+    start_time = models.TimeField("From")
+    end_time = models.TimeField("To")
+    hours = models.DecimalField(max_digits=5, decimal_places=2, default=0, editable=False)
+    description = models.TextField("Work done")
+    task_status = models.CharField(
+        max_length=50, blank=True, help_text="Task status the developer chose with this entry.",
+    )
+    source = models.CharField(max_length=10, choices=SOURCE_CHOICES, default="ADMIN", editable=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-work_date", "-start_time"]
+        indexes = [models.Index(fields=["developer", "work_date"])]
+        verbose_name = "Task timesheet entry"
+        verbose_name_plural = "Task timesheets"
+
+    def __str__(self):
+        return f"{self.developer} — {self.task} — {self.work_date} ({self.hours} h)"
+
+    @staticmethod
+    def hours_between(start, end):
+        """Hours from start to end (same day), rounded half-up to 2 decimals."""
+        from decimal import Decimal, ROUND_HALF_UP
+        if not start or not end:
+            return Decimal("0")
+        minutes = (end.hour * 60 + end.minute) - (start.hour * 60 + start.minute)
+        return (Decimal(minutes) / Decimal(60)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+
+    def clean(self):
+        from django.core.exceptions import ValidationError
+        errors = {}
+        if self.start_time and self.end_time:
+            if self.end_time <= self.start_time:
+                errors["end_time"] = ("'To' must be after 'From'. For work past midnight, "
+                                      "add one entry up to 23:59 and another from 00:00 the next day.")
+            elif self.hours_between(self.start_time, self.end_time) > self.MAX_HOURS:
+                errors["end_time"] = f"One entry can't be longer than {self.MAX_HOURS} hours."
+        if not errors and self.developer_id and self.work_date and self.start_time and self.end_time:
+            clash = (TaskWorkLog.objects
+                     .filter(developer_id=self.developer_id, work_date=self.work_date,
+                             start_time__lt=self.end_time, end_time__gt=self.start_time)
+                     .exclude(pk=self.pk).select_related("task").first())
+            if clash:
+                errors["start_time"] = (
+                    f"Overlaps another entry on this day: {clash.start_time:%H:%M}–{clash.end_time:%H:%M} "
+                    f"on \"{clash.task.name}\"."
+                )
+        if errors:
+            raise ValidationError(errors)
+
+    def save(self, *args, **kwargs):
+        self.hours = self.hours_between(self.start_time, self.end_time)
+        super().save(*args, **kwargs)
 

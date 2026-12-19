@@ -1,0 +1,73 @@
+{% extends "work/base.html" %}
+{% load work_tags %}
+{% block title %}My tasks{% endblock %}
+{% block top_title %}My tasks{% endblock %}
+{% block top_right %}<span class="who">{{ developer.name }}</span>{% endblock %}
+
+{% block content %}
+<section class="stats">
+  <div class="stat"><span>Today</span><b>{{ today_hours }} h</b></div>
+  <div class="stat"><span>This week</span><b>{{ week_hours }} h</b></div>
+  <div class="stat"><span>This month</span><b>{{ month_hours }} h</b></div>
+</section>
+
+<section class="card">
+  <h2>Open tasks <small>{{ open_rows|length }}</small></h2>
+  {% for a in open_rows %}
+  <a class="task-row" href="{% url 'work-task' a.token %}">
+    <div>
+      <div class="eyebrow">{{ a.task.project.name }}</div>
+      <div class="tr-name">{{ a.task.name }}</div>
+    </div>
+    <div class="tr-meta">
+      <span class="badge pri-{{ a.task.priority|lower }}">{{ a.task.priority }}</span>
+      <span class="badge st-{{ a.task.status|slugify }}">{{ a.task.status }}</span>
+      {% if a.task.due_date %}<span class="due{% if a.overdue %} late{% endif %}">{% if a.overdue %}Overdue · {% endif %}Due {{ a.task.due_date|date:"d M" }}</span>{% endif %}
+      <span>{{ a.mine }} h logged{% if a.task.estimated_hours %} / {{ a.task.estimated_hours|hours }} h{% endif %}</span>
+    </div>
+  </a>
+  {% empty %}
+  <p class="empty">No open tasks right now.</p>
+  {% endfor %}
+</section>
+
+{% if done_rows %}
+<section class="card">
+  <details>
+    <summary><h2>Completed <small>{{ done_rows|length }}</small></h2></summary>
+    {% for a in done_rows %}
+    <a class="task-row" href="{% url 'work-task' a.token %}">
+      <div>
+        <div class="eyebrow">{{ a.task.project.name }}</div>
+        <div class="tr-name">{{ a.task.name }}</div>
+      </div>
+      <div class="tr-meta"><span class="badge st-completed">Completed</span><span>{{ a.mine }} h logged</span></div>
+    </a>
+    {% endfor %}
+  </details>
+</section>
+{% endif %}
+
+<section class="card">
+  <h2>Recent entries</h2>
+  {% if recent %}
+  <div class="table-wrap">
+    <table class="entries">
+      <thead><tr><th>Date</th><th>Task</th><th>Time</th><th class="r">Hours</th></tr></thead>
+      <tbody>
+        {% for e in recent %}
+        <tr>
+          <td class="nw">{{ e.work_date|date:"D d M" }}</td>
+          <td>{% if e.token %}<a href="{% url 'work-task' e.token %}">{{ e.task.name }}</a>{% else %}{{ e.task.name }}{% endif %}<div class="sub">{{ e.task.project.name }}</div></td>
+          <td class="nw mono" data-label="Time">{{ e.start_time|time:"H:i" }}–{{ e.end_time|time:"H:i" }}</td>
+          <td class="r mono" data-label="Hours"><b>{{ e.hours|hours }}</b></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="empty">No time logged yet. Open a task above to log your work.</p>
+  {% endif %}
+</section>
+{% endblock %}

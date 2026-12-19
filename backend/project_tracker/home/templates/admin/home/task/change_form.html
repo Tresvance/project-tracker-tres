@@ -1,0 +1,43 @@
+{% extends "admin/change_form.html" %}
+{% comment %}Used by the Task and Developer admin: copy / email buttons for the personal links.{% endcomment %}
+{% block extrahead %}{{ block.super }}
+<style>
+  .tv-link { display: inline-flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  .tv-link input { width: 300px; max-width: 100%; font-size: 12px; }
+  .tv-link .button { padding: 5px 10px; font-size: 12px; }
+  .tv-mini { border-collapse: collapse; }
+  .tv-mini td { padding: 3px 14px 3px 0; border: 0; vertical-align: top; }
+  .tv-banner { margin: 0 0 16px; padding: 12px 16px; border-radius: 6px; border: 1px solid rgba(210,153,34,.5);
+               background: rgba(210,153,34,.1); color: #e3b341; }
+  .tv-banner code { color: #f0f6fc; }
+  /* The developer is already in the row's select: drop the repeated "developer — task" title. */
+  #assignments-group td.original p { display: none; }
+  #assignments-group tr.has_original td { padding-top: 8px; }
+  .aligned .checkbox-row label.vCheckboxLabel { width: auto; }
+</style>
+<script>
+  function tvCopy(button) {
+    var input = button.parentNode.querySelector("input");
+    input.select();
+    var done = function () { button.textContent = "Copied"; setTimeout(function () { button.textContent = "Copy"; }, 1500); };
+    if (navigator.clipboard && window.isSecureContext) { navigator.clipboard.writeText(input.value).then(done); }
+    else { document.execCommand("copy"); done(); }
+  }
+  function tvPost(url) {
+    // A separate POST (not the change form): emails the link without saving other edits.
+    var token = document.querySelector("input[name=csrfmiddlewaretoken]");
+    var form = document.createElement("form");
+    form.method = "post"; form.action = url;
+    var field = document.createElement("input");
+    field.type = "hidden"; field.name = "csrfmiddlewaretoken"; field.value = token ? token.value : "";
+    form.appendChild(field); document.body.appendChild(form); form.submit();
+  }
+</script>
+{% endblock %}
+{% block form_top %}
+{% if email_ready is False %}
+<div class="tv-banner"><b>Email is not set up on the server yet.</b> Tasks save and each developer's link can be copied
+  below, but no email is sent. Add the SMTP settings to <code>backend/project_tracker/.env</code> (see <code>.env.example</code>).</div>
+{% endif %}
+{{ block.super }}
+{% endblock %}

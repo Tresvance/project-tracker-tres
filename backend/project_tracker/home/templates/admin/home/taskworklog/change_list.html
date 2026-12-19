@@ -1,0 +1,14 @@
+{% extends "admin/change_list.html" %}
+{% block extrastyle %}
+{{ block.super }}
+<style>
+  #result_list td.field-work_done { min-width: 200px; }
+  #result_list td.field-time_range, #result_list td.field-work_date { white-space: nowrap; }
+</style>
+{% endblock %}
+{% block object-tools-items %}
+<li>
+  <a href="{% url 'admin:home_taskworklog_report' %}" class="button" style="background:#1f6fb2; color:#ffffff; font-weight:700; letter-spacing:0.3px;">Timesheet report</a>
+</li>
+{{ block.super }}
+{% endblock %}

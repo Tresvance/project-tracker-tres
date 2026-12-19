@@ -16,6 +16,32 @@ import os
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 
+def _load_env_file(path):
+    """Read KEY=VALUE lines from backend/project_tracker/.env (server secrets such as
+    the email password). Real environment variables win. The file is never committed."""
+    try:
+        lines = path.read_text(encoding="utf-8").splitlines()
+    except (FileNotFoundError, OSError):
+        return
+    for line in lines:
+        line = line.strip()
+        if line.startswith("export "):
+            line = line[7:].strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = (part.strip() for part in line.split("=", 1))
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
+            value = value[1:-1]
+        os.environ.setdefault(key, value)
+
+
+_load_env_file(BASE_DIR / ".env")
+
+
+def _env_bool(name, default=False):
+    return os.environ.get(name, str(default)).strip().lower() in ("1", "true", "yes", "on")
+
+
 # Quick-start development settings - unsuitable for production
 # See https://docs.djangoproject.com/en/6.0/howto/deployment/checklist/
 
@@ -144,3 +170,23 @@ GITHUB_TOKEN = os.environ.get("GITHUB_TOKEN", "fallback_token_if_needed")
 DEPLOY_SSH_HOST = os.environ.get("DEPLOY_SSH_HOST", "194.164.148.205")  # or its IP
 DEPLOY_SSH_USER = os.environ.get("DEPLOY_SSH_USER", "root")
 DEPLOY_SSH_KEY_PATH = os.environ.get("DEPLOY_SSH_KEY_PATH", "/root/.ssh/id_rsa")
+
+
+# ── Task links emailed to developers ──────────────────────────────────────────
+# Set these in backend/project_tracker/.env on the server (see .env.example).
+# Without EMAIL_HOST, tasks still save and their links can be copied from the
+# admin, but no email is sent.
+SITE_URL = os.environ.get("SITE_URL", "https://track.tresvance.com").rstrip("/")
+EMAIL_BACKEND = os.environ.get("EMAIL_BACKEND", "django.core.mail.backends.smtp.EmailBackend")
+EMAIL_HOST = os.environ.get("EMAIL_HOST", "")
+EMAIL_PORT = int(os.environ.get("EMAIL_PORT", "587"))
+EMAIL_HOST_USER = os.environ.get("EMAIL_HOST_USER", "")
+EMAIL_HOST_PASSWORD = os.environ.get("EMAIL_HOST_PASSWORD", "")
+EMAIL_USE_TLS = _env_bool("EMAIL_USE_TLS", True)
+EMAIL_USE_SSL = _env_bool("EMAIL_USE_SSL", False)
+EMAIL_TIMEOUT = 20
+DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL", "Tresvance Softwares <info@tresvance.com>")
+
+WORK_TIME_ZONE = os.environ.get("WORK_TIME_ZONE", "Asia/Kolkata")  # "today" and times on the task pages
+WORK_LOG_DAYS_BACK = int(os.environ.get("WORK_LOG_DAYS_BACK", "31"))  # oldest date a developer can log
+WORK_LOG_EDIT_HOURS = int(os.environ.get("WORK_LOG_EDIT_HOURS", "48"))  # developers can delete their entry for this long

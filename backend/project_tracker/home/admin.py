@@ -925,8 +925,8 @@ function parseTimeToHours(str) {{
     let mins = 0;
     
     if (str.includes('h') || str.includes('m')) {{
-        const hMatch = str.match(/(\d+\.?\d*)\s*h/);
-        const mMatch = str.match(/(\d+\.?\d*)\s*m/);
+        const hMatch = str.match(/(\\d+\\.?\\d*)\\s*h/);
+        const mMatch = str.match(/(\\d+\\.?\\d*)\\s*m/);
         
         if (hMatch) hours = parseFloat(hMatch[1]) || 0;
         if (mMatch) mins = parseFloat(mMatch[1]) || 0;
@@ -1128,13 +1128,7 @@ class BankAccountAdmin(admin.ModelAdmin):
     search_fields = ('name', 'bank_name', 'branch', 'account_number')
 
 
-@admin.register(Task)
-class TaskAdmin(admin.ModelAdmin):
-    list_display = ('name', 'project', 'assigned_to', 'priority', 'status', 'due_date')
-    list_filter = ('project', 'priority', 'status', 'due_date')
-    search_fields = ('name', 'description', 'assigned_to')
-
-
+# Task, Developer and task timesheet admin: see work_admin.py (imported below).
 
 
 @admin.register(ChangeRequest)
@@ -1247,6 +1241,8 @@ class ChangeRequestAdmin(admin.ModelAdmin):
 
 # Project Estimator & Quotation screens (registers QuotationAdmin)
 from . import quotation_admin  # noqa: E402,F401
+# Tasks emailed to developers and their task timesheets (registers Task, Developer, TaskWorkLog)
+from . import work_admin  # noqa: E402,F401
 
 admin.site.site_header = "Tresvance Softwares Admin"
 # "View site" in the admin header opens the public Projects page (the React frontend at "/").

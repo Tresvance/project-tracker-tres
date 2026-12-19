@@ -1,0 +1,30 @@
+{% autoescape off %}Hi {{ developer.name }},
+
+{% if resend %}Here are the latest details of your task on {{ project.name }}.{% else %}{{ assigned_by }} has assigned you a task on {{ project.name }}.{% endif %}
+
+{{ task.name }}
+Project:        {{ project.name }}{% if task.milestone %}
+Milestone:      {{ task.milestone }}{% endif %}
+Priority:       {{ task.priority }}
+Status:         {{ task.status }}
+Due date:       {% if task.due_date %}{{ task.due_date|date:"l, d F Y" }}{% else %}Not set{% endif %}
+Estimated time: {% if task.estimated_hours %}{{ estimated }} hours{% else %}Not set{% endif %}
+{% if task.description %}
+Details:
+{{ task.description }}
+{% endif %}{% if checklist %}
+Checklist:
+{% for item in checklist %}  [{% if item.checked %}x{% else %} {% endif %}] {{ item.text }}
+{% endfor %}{% endif %}
+Open the task and log your time (connect to the Tresvance VPN first):
+{{ link }}
+
+For each block of work, enter the date, the time you started and finished,
+and what you did. Log your time on the day you do the work.
+
+All your tasks: {{ home_link }}
+
+--
+{{ co.name }}
+These links are personal to you. Please don't forward this email.
+{% endautoescape %}

@@ -1,0 +1,104 @@
+{% extends "admin/home/reports/base.html" %}
+{% load work_tags %}
+{% block title %}Task Timesheet {{ period }}{% endblock %}
+{% block toolbar_title %}Task timesheet<small>{{ period }}{% if project %} · {{ project.name }}{% endif %}{% if developer %} · {{ developer.name }}{% endif %}</small>{% endblock %}
+{% block toolbar_actions %}
+  <a class="tb-btn" href="{% url 'admin:home_taskworklog_changelist' %}">← Entries</a>
+  <form class="tb-filter" method="get">
+    <input type="date" name="from" value="{{ start|date:'Y-m-d' }}" aria-label="From">
+    <input type="date" name="to" value="{{ end|date:'Y-m-d' }}" aria-label="To">
+    <select name="project" aria-label="Project">
+      <option value="">All projects</option>
+      {% for p in projects %}<option value="{{ p.pk }}"{% if project and p.pk == project.pk %} selected{% endif %}>{{ p.name }}</option>{% endfor %}
+    </select>
+    <select name="developer" aria-label="Developer">
+      <option value="">All developers</option>
+      {% for d in developers %}<option value="{{ d.pk }}"{% if developer and d.pk == developer.pk %} selected{% endif %}>{{ d.name }}</option>{% endfor %}
+    </select>
+    <button class="tb-btn" type="submit">Show</button>
+  </form>
+{% endblock %}
+{% block extra_style %}
+<style>
+  .tb-filter { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin: 0; }
+  .tb-filter input, .tb-filter select { background: #0d1117; color: #e6edf3; border: 1px solid #30363d; border-radius: 6px;
+    padding: 6px 8px; font: 12.5px "DM Sans", Arial, sans-serif; color-scheme: dark; }
+  .tb-filter select { max-width: 170px; }
+  .grid td, .grid th { font-size: 9pt; padding: 1.6mm 2mm; }
+  .sum { display: grid; grid-template-columns: repeat(4, 1fr); gap: 2.5mm; margin: 4mm 0 1mm; }
+  .sum > div { border: .75pt solid #000; padding: 2.2mm 3mm; }
+  .sum .l { font-size: 7.5pt; font-weight: 700; text-transform: uppercase; letter-spacing: .4pt; color: #555; }
+  .sum .v { font-size: 13pt; font-weight: 700; margin-top: .5mm; }
+  h3.dev { font-size: 11pt; margin: 5mm 0 1.5mm; display: flex; justify-content: space-between; break-after: avoid; }
+  h3.dev span { font-weight: 400; color: #555; font-size: 9.5pt; }
+  .grid .wd { white-space: pre-line; }
+  .nw { white-space: nowrap; }
+  .empty-note { margin: 6mm 0; color: #555; }
+</style>
+{% endblock %}
+
+{% block document %}
+<h1 class="doc-title">Task Timesheet</h1>
+<div class="meta">
+  <div><b>Period:</b> {{ period }}</div>
+  <div><b>Project:</b> {% if project %}{{ project.name }}{% else %}All projects{% endif %}</div>
+  <div><b>Developer:</b> {% if developer %}{{ developer.name }}{% else %}All developers{% endif %}</div>
+  <div><b>Generated:</b> {{ generated|date:"d/m/Y" }}</div>
+</div>
+
+<div class="sum">
+  <div><div class="l">Total hours</div><div class="v">{{ total|hours }} h</div></div>
+  <div><div class="l">Entries</div><div class="v">{{ entries|length }}</div></div>
+  <div><div class="l">Developers</div><div class="v">{{ groups|length }}</div></div>
+  <div><div class="l">Tasks</div><div class="v">{{ task_rows|length }}</div></div>
+</div>
+
+{% if not entries %}
+<p class="empty-note">No time was logged for this period{% if project or developer %} and selection{% endif %}.</p>
+{% else %}
+<h2 class="sec">1. Summary by Developer</h2>
+<table class="grid">
+  <thead><tr><th class="sl">Sl.</th><th>Developer</th><th class="r">Days worked</th><th class="r">Tasks</th><th class="r">Entries</th><th class="r">Hours</th></tr></thead>
+  <tbody>
+    {% for g in groups %}
+    <tr><td class="sl">{{ forloop.counter }}</td><td><span class="t">{{ g.developer.name }}</span>{% if g.developer.role %}<div class="d">{{ g.developer.role }}</div>{% endif %}</td>
+      <td class="r">{{ g.days }}</td><td class="r">{{ g.tasks }}</td><td class="r">{{ g.entries|length }}</td><td class="r"><b>{{ g.hours|hours }}</b></td></tr>
+    {% endfor %}
+    <tr class="total"><td colspan="5">TOTAL</td><td class="r">{{ total|hours }} h</td></tr>
+  </tbody>
+</table>
+
+<h2 class="sec">2. Summary by Task</h2>
+<table class="grid">
+  <thead><tr><th class="sl">Sl.</th><th>Project / Task</th><th>Status</th><th class="r">Estimated</th><th class="r">This period</th><th class="r">All time</th></tr></thead>
+  <tbody>
+    {% for r in task_rows %}
+    <tr><td class="sl">{{ forloop.counter }}</td><td><span class="t">{{ r.task.name }}</span><div class="d">{{ r.task.project.name }}{% if r.task.milestone %} · {{ r.task.milestone }}{% endif %}</div></td>
+      <td class="nw">{{ r.task.status }}</td>
+      <td class="r">{% if r.task.estimated_hours %}{{ r.task.estimated_hours|hours }} h{% else %}—{% endif %}</td>
+      <td class="r"><b>{{ r.hours|hours }} h</b></td>
+      <td class="r">{{ r.all_time|hours }} h</td></tr>
+    {% endfor %}
+  </tbody>
+</table>
+
+<h2 class="sec">3. Detailed Entries</h2>
+{% for g in groups %}
+<h3 class="dev">{{ g.developer.name }}<span>{{ g.hours|hours }} h · {{ g.entries|length }} entr{{ g.entries|length|pluralize:"y,ies" }}</span></h3>
+<table class="grid">
+  <thead><tr><th style="width:22mm">Date</th><th style="width:44mm">Project / Task</th><th style="width:22mm">Time</th><th class="r" style="width:14mm">Hours</th><th>Work done</th></tr></thead>
+  <tbody>
+    {% for e in g.entries %}
+    <tr><td class="nw">{{ e.work_date|date:"d/m/Y" }}</td><td><span class="t">{{ e.task.name }}</span><div class="d">{{ e.task.project.name }}</div></td>
+      <td class="nw">{{ e.start_time|time:"H:i" }}–{{ e.end_time|time:"H:i" }}</td><td class="r">{{ e.hours|hours }}</td><td class="wd">{{ e.description }}</td></tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endfor %}
+
+<div class="sign">
+  <div><div class="who">Prepared by</div><div class="space"></div><div class="line">Name &amp; signature · Date</div></div>
+  <div><div class="who">Approved by</div><div class="space"></div><div class="line">For {{ co.name }}</div></div>
+</div>
+{% endif %}
+{% endblock %}
