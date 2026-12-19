@@ -1,0 +1,105 @@
+{% extends "admin/home/reports/base.html" %}
+{% load quote_tags static %}
+{% block title %}{{ title }} {{ inv.number }} — {{ inv.client_name }}{% endblock %}
+{% block toolbar_title %}{{ title }} {{ inv.number }}<small>{{ inv.client_name }} · {{ inv.get_status_display }}</small>{% endblock %}
+{% block toolbar_actions %}
+  <a class="tb-btn" href="{% url 'admin:quotation_builder_edit' q.pk %}#sec-billing">← Billing</a>
+  <a class="tb-btn" href="{% url 'admin:quotation_print' q.pk %}">Quotation {{ q.ref }}</a>
+{% endblock %}
+{% block extra_style %}
+<style>
+  .inv-head { display: flex; justify-content: space-between; gap: 10mm; margin-top: 4mm; }
+  .bill-to { flex: 1; border: .75pt solid #000; padding: 3mm 3.5mm; }
+  .bill-to .l, .inv-meta .l { font-size: 8pt; font-weight: 700; letter-spacing: .5pt; text-transform: uppercase; color: #555; }
+  .bill-to .n { font-weight: 700; font-size: 11pt; margin: 1mm 0 .6mm; }
+  .inv-meta { width: 74mm; border-collapse: collapse; font-size: 10pt; }
+  .inv-meta td { border: .75pt solid #000; padding: 1.6mm 2.4mm; }
+  .inv-meta td:first-child { background: #ececec; font-weight: 700; width: 46%; }
+  /* Compact spacing so a normal invoice fits on one A4 page. */
+  .title-row .doc-title { margin-top: 5mm; }
+  .title-row .stamp { margin: 3mm 4mm 0 0; padding: 1mm 4.5mm; font-size: 17pt; }
+  .inv-doc h2.sec { margin: 5mm 0 2mm; }
+  .inv-head { margin-top: 3mm; }
+  .inv-meta td { padding: 1.2mm 2.4mm; }
+  .inv-doc .strong-line { margin: 2mm 0 0; }
+  /* Bank details and signature side by side. */
+  .inv-foot { display: flex; gap: 8mm; align-items: stretch; break-inside: avoid; }
+  .inv-foot .bank { flex: 1; min-width: 0; }
+  .inv-foot .bank table.kv { margin-bottom: 0; font-size: 9.5pt; }
+  .inv-foot .bank .kv td { padding: 1.05mm 2.4mm; }
+  .inv-foot .side { flex: 0 0 62mm; display: flex; flex-direction: column; justify-content: space-between; gap: 4mm; }
+  .inv-foot .side .closing { margin: 0; }
+  .inv-foot .side .closing p { font-size: 9.5pt; line-height: 1.45; }
+  .inv-foot .signoff { text-align: center; }
+  .inv-foot .signoff .who { font-weight: 700; font-size: 10pt; margin-bottom: 1mm; }
+  .inv-foot .signoff img { height: 19mm; width: auto; }
+  .inv-foot .signoff .line { border-top: .75pt solid #000; padding-top: 1.5mm; font-size: 9pt; color: #555; }
+</style>
+{% endblock %}
+{% block document %}
+<div class="inv-doc">
+<div class="title-row">
+  <h1 class="doc-title">{{ title }}</h1>
+  {% if inv.status == "PAID" %}<div class="stamp paid">PAID<small>{% if inv.paid_on %}{{ inv.paid_on|date:"d/m/Y" }}{% endif %}{% if inv.payment_ref %} · {{ inv.payment_ref }}{% endif %}</small></div>{% endif %}
+  {% if inv.status == "CANCELLED" %}<div class="stamp cancel">CANCELLED</div>{% endif %}
+</div>
+<div class="inv-head">
+  <div class="bill-to">
+    <div class="l">Bill to</div>
+    <div class="n">{{ inv.client_name }}</div>
+    {% if inv.client_contact %}<div>Attn: {{ inv.client_contact }}</div>{% endif %}
+    {% for line in client_lines %}<div>{{ line }}</div>{% endfor %}
+    {% if inv.client_phone or inv.client_email %}<div>{{ inv.client_phone }}{% if inv.client_phone and inv.client_email %} · {% endif %}{{ inv.client_email }}</div>{% endif %}
+  </div>
+  <table class="inv-meta">
+    <tbody>
+      <tr><td>Invoice No</td><td>{{ inv.number }}</td></tr>
+      <tr><td>Invoice Date</td><td>{{ inv.invoice_date|date:"d/m/Y" }}</td></tr>
+      {% if inv.due_date %}<tr><td>Due Date</td><td>{{ inv.due_date|date:"d/m/Y" }}</td></tr>{% endif %}
+      <tr><td>Quote Ref</td><td>{{ q.ref }}</td></tr>
+      {% if q.is_change_request and q.change_request %}<tr><td>Change Request</td><td>{{ q.change_request.ref }}</td></tr>{% endif %}
+      <tr><td>Currency</td><td>INR</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<h2 class="sec">Particulars</h2>
+<table class="grid">
+  <thead><tr><th class="sl">Sl.</th><th>Description</th><th class="r" style="width:34mm">Amount (Rs)</th></tr></thead>
+  <tbody>
+    {% for ln in inv.lines %}
+    <tr><td class="sl">{{ forloop.counter }}</td><td><div class="t">{{ ln.description }}</div>{% if ln.detail %}<div class="d">{{ ln.detail }}</div>{% endif %}</td><td class="r">{{ ln.amount|inr }}</td></tr>
+    {% endfor %}
+    {% if inv.gst_amount %}
+    <tr class="subtle"><td></td><td>Taxable value</td><td class="r">{{ inv.subtotal|inr }}</td></tr>
+    <tr class="subtle"><td></td><td>GST @ {{ inv.gst_pct|num }}%</td><td class="r">{{ inv.gst_amount|inr }}</td></tr>
+    {% endif %}
+    <tr class="total"><td colspan="2">TOTAL AMOUNT {% if inv.status == "PAID" %}RECEIVED{% else %}PAYABLE{% endif %}</td><td class="r">Rs. {{ inv.total|inr }}</td></tr>
+  </tbody>
+</table>
+<p class="strong-line">Amount in words: {{ words }}</p>
+{% if inv.notes %}<p class="note">{{ inv.notes|linebreaksbr }}</p>{% endif %}
+
+<h2 class="sec">{% if inv.status != "CANCELLED" %}Payment Details{% else %}&nbsp;{% endif %}</h2>
+<div class="inv-foot">
+  <div class="bank">
+    {% if inv.status != "CANCELLED" %}
+    <table class="kv">
+      <tbody>{% for label, value in bank_rows %}<tr><td>{{ label }}</td><td>{{ value }}</td></tr>{% endfor %}</tbody>
+    </table>
+    {% endif %}
+  </div>
+  <div class="side">
+    <div class="closing">
+      <p><b>Thank you for your business.</b></p>
+      {% if inv.status == "UNPAID" %}<p class="note">Please quote <b>{{ inv.number }}</b> as the payment reference{% if inv.due_date %} and pay by {{ inv.due_date|date:"d/m/Y" }}{% endif %}.</p>{% endif %}
+    </div>
+    <div class="signoff">
+      <div class="who">For {{ co.name }}</div>
+      <img src="{% static 'home/seal.png' %}" alt="">
+      <div class="line">Authorised signatory</div>
+    </div>
+  </div>
+</div>
+</div>
+{% endblock %}

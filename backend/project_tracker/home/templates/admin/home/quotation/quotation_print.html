@@ -1,224 +1,113 @@
-{% load static quote_tags %}<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Quotation {{ q.ref }} — {{ q.client_name }}</title>
-<style>
-  :root { --navy: #1a2744; --gold: #c9a84c; --cream: #f7f5f0; --line: #e8e4db; --ink: #333; --soft: #444; }
-  * { margin: 0; padding: 0; box-sizing: border-box; }
-  body { font-family: Arial, Helvetica, sans-serif; background: #e9e6df; color: var(--ink); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+{% extends "admin/home/reports/base.html" %}
+{% load quote_tags %}
+{% block title %}Quotation {{ q.ref }} — {{ q.client_name }}{% endblock %}
+{% block toolbar_title %}Quotation {{ q.ref }}<small>{{ q.client_name }}{% if q.status == "DRAFT" %} · Draft{% endif %}</small>{% endblock %}
+{% block toolbar_actions %}
+  <a class="tb-btn" href="{% url 'admin:quotation_builder_edit' q.pk %}">← Edit estimate</a>
+  <a class="tb-btn" href="{% url 'admin:quotation_cost_sheet' q.pk %}">Cost sheet</a>
+  {% if doc.change_request %}<a class="tb-btn" href="{% url 'admin:changerequest_client_report' doc.change_request.pk %}">Change request report</a>{% endif %}
+{% endblock %}
 
-  .printbar { background: #111; padding: 10px 24px; display: flex; justify-content: space-between; align-items: center; gap: 12px; position: sticky; top: 0; z-index: 10; }
-  .printbar span { font-size: 12px; color: #999; }
-  .printbar .actions { display: flex; gap: 8px; }
-  .printbar a, .printbar button { font-family: inherit; font-size: 12px; font-weight: bold; padding: 7px 16px; border-radius: 4px; cursor: pointer; text-decoration: none; border: 1px solid #444; background: transparent; color: #ddd; }
-  .printbar button.primary { background: var(--gold); color: var(--navy); border-color: var(--gold); }
-
-  .doc { width: 210mm; margin: 24px auto; background: #fff; box-shadow: 0 4px 40px rgba(0,0,0,.12); }
-
-  /* Cover page */
-  .cover { height: 297mm; display: flex; flex-direction: column; page-break-after: always; break-after: page; }
-  .cover-top { background: var(--navy); padding: 14px 40px; display: flex; justify-content: space-between; align-items: center; gap: 20px; }
-  .cover-top b { color: var(--gold); letter-spacing: 2px; font-size: 15px; white-space: nowrap; }
-  .cover-top span { color: rgba(255,255,255,.6); font-size: 10px; font-weight: bold; text-align: right; }
-  .cover-mid { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 40px; text-align: center; }
-  .rule { width: 80%; height: 3px; background: linear-gradient(90deg, var(--navy), var(--gold), var(--navy)); }
-  .brand { font-weight: bold; font-size: 32px; color: var(--navy); letter-spacing: 3px; margin-top: 44px; }
-  .brand-line { width: 60px; height: 2px; background: var(--gold); margin: 16px auto 30px; }
-  .cover-title { font-weight: bold; font-size: 26px; color: var(--navy); }
-  .cover-type { font-weight: bold; font-size: 14px; color: #777; margin-top: 6px; }
-  .cover-quote { font-weight: bold; font-size: 22px; color: var(--gold); margin: 8px 0 40px; letter-spacing: 2px; }
-  .prep-for { font-size: 15px; color: var(--soft); margin-bottom: 6px; }
-  .client { font-weight: bold; font-size: 19px; color: var(--navy); }
-  .client-addr { font-size: 13px; color: #666; margin-top: 6px; white-space: pre-line; }
-  .cover-mid .rule:last-of-type { margin: 40px 0 34px; }
-  .meta-table { width: 64%; border-collapse: collapse; font-size: 13px; }
-  .meta-table td { padding: 7px 14px; font-weight: bold; text-align: left; }
-  .meta-table td:first-child { background: var(--navy); color: var(--gold); width: 42%; }
-  .meta-table td:last-child { background: var(--cream); color: var(--ink); }
-  .cover-foot { border-top: 3px solid var(--navy); padding: 10px 40px; display: flex; justify-content: space-between; font-size: 11px; color: #888; font-weight: bold; }
-
-  /* Content */
-  .content { padding: 40px 48px 32px; }
-  .section { margin-bottom: 30px; }
-  .section-title { font-weight: bold; font-size: 15px; color: var(--navy); border-bottom: 2px solid var(--gold); padding-bottom: 6px; margin-bottom: 14px; page-break-after: avoid; break-after: avoid; }
-  p.body { font-size: 13px; color: var(--soft); line-height: 1.7; font-weight: bold; margin-bottom: 10px; }
-  .scope-block { margin-bottom: 18px; page-break-inside: avoid; break-inside: avoid; }
-  .scope-title { font-weight: bold; color: var(--navy); font-size: 14px; margin-bottom: 6px; }
-  .scope-title .n { color: var(--gold); margin-right: 6px; }
-  .scope-desc { font-weight: bold; font-size: 13px; color: var(--soft); line-height: 1.6; margin-bottom: 4px; }
-  ul.points { padding-left: 20px; margin-top: 4px; }
-  ul.points li { font-size: 13px; color: var(--soft); margin-bottom: 4px; line-height: 1.6; font-weight: bold; }
-
-  table.price { width: 78%; border-collapse: collapse; margin: 8px 0 12px; font-size: 13px; }
-  table.price th { padding: 8px 14px; background: var(--navy); color: var(--gold); text-align: left; font-size: 12px; }
-  table.price td { padding: 7px 14px; background: var(--cream); border-bottom: 1px solid var(--line); font-weight: bold; }
-  table.price td.r, table.price th.r { text-align: right; white-space: nowrap; }
-  table.price td.c { text-align: center; width: 44px; }
-  table.price tr.adj td { background: #fff; color: #555; }
-  table.price tr.total td { background: var(--navy); color: var(--gold); border-bottom: none; }
-
-  table.terms { width: 100%; border-collapse: collapse; font-size: 13px; }
-  table.terms td { padding: 8px 14px; border-bottom: 1px solid var(--line); vertical-align: top; line-height: 1.6; font-weight: bold; }
-  table.terms td:first-child { background: var(--cream); color: var(--navy); width: 24%; }
-  table.terms td:last-child { color: var(--soft); white-space: pre-line; }
-  table.terms tr { page-break-inside: avoid; break-inside: avoid; }
-
-  .why { display: flex; gap: 10px; margin-bottom: 8px; align-items: flex-start; font-size: 13px; color: var(--soft); line-height: 1.6; font-weight: bold; }
-  .why b { color: var(--gold); min-width: 14px; }
-
-  table.bank { border-collapse: collapse; font-size: 13px; margin-top: 6px; }
-  table.bank td { padding: 5px 16px 5px 0; font-weight: bold; }
-  table.bank td:first-child { color: var(--navy); white-space: nowrap; }
-
-  .closing { margin-top: 36px; padding-top: 22px; border-top: 2px solid var(--navy); display: flex; justify-content: space-between; align-items: flex-end; gap: 24px; page-break-inside: avoid; break-inside: avoid; }
-  .closing p { font-size: 14px; color: var(--soft); font-weight: bold; line-height: 1.6; }
-  .closing .contact { font-size: 12px; color: #888; font-weight: bold; margin-top: 8px; }
-  .sign { text-align: center; min-width: 170px; }
-  .sign img { height: 78px; width: 78px; }
-  .sign .who { font-weight: bold; color: var(--navy); font-size: 14px; border-top: 1px solid #ccc; padding-top: 6px; margin-top: 4px; }
-  .sign .role { font-size: 11px; color: #888; font-weight: bold; }
-
-  @page { size: A4; margin: 14mm 0 16mm; }
-  @page :first { margin: 0; }
-  @media print {
-    body { background: #fff; }
-    .printbar { display: none !important; }
-    .doc { width: auto; margin: 0; box-shadow: none; }
-    .content { padding-top: 0; }
-  }
-</style>
-</head>
-<body>
-
-<div class="printbar">
-  <span>Quotation {{ q.ref }} · {{ q.client_name }} · use "Save as PDF" in the print dialog</span>
-  <div class="actions">
-    <a href="{% url 'admin:quotation_builder_edit' q.pk %}">← Edit estimate</a>
-    <button class="primary" onclick="window.print()">Print / Save PDF</button>
-  </div>
+{% block document %}
+<h1 class="doc-title">{{ doc.heading }}</h1>
+<div class="meta">
+  <div><b>Client:</b> {{ q.client_name }}</div>
+  {% if doc.change_request %}
+  <div><b>Project:</b> {{ doc.project_name }}</div>
+  <div><b>Change Request:</b> {{ doc.change_request.ref }} — {{ doc.change_request.display_title }}</div>
+  {% endif %}
+  <div><b>Service Type:</b> {{ doc.service_type }}</div>
+  <div><b>Quote Reference:</b> {{ q.ref }}</div>
+  <div><b>Date:</b> {{ q.quote_date|date:"d/m/Y" }}</div>
+  {% if q.validity_days %}<div><b>Valid Until:</b> {{ valid_until|date:"d/m/Y" }}</div>{% endif %}
+  <div><b>Currency:</b> INR</div>
 </div>
 
-<div class="doc">
-  <!-- Cover -->
-  <div class="cover">
-    <div class="cover-top">
-      <b>TRESVANCE SOFTWARES</b>
-      <span>Souparnika Building, Priyadarsini Nagar 128, Kilikolloor P.O, Kollam 691500</span>
-    </div>
-    <div class="cover-mid">
-      <div class="rule"></div>
-      <div class="brand">TRESVANCE SOFTWARES</div>
-      <div class="brand-line"></div>
-      <div class="cover-title">{{ q.project_title|default:type_label|upper }}</div>
-      {% if q.project_title %}<div class="cover-type">{{ type_label }}</div>{% endif %}
-      <div class="cover-quote">QUOTATION</div>
-      <div class="prep-for">Prepared for</div>
-      <div class="client">{{ q.client_name }}</div>
-      {% if q.client_address %}<div class="client-addr">{{ q.client_address }}</div>{% endif %}
-      <div class="rule" style="margin:40px 0 34px"></div>
-      <table class="meta-table">
-        <tr><td>Prepared For</td><td>{{ q.client_name }}{% if q.client_contact %} ({{ q.client_contact }}){% endif %}</td></tr>
-        <tr><td>Prepared By</td><td>{{ q.prepared_by }}</td></tr>
-        <tr><td>Quote Reference</td><td>{{ q.ref }}</td></tr>
-        <tr><td>Date</td><td>{{ q.quote_date|date:"d M Y" }}</td></tr>
-        {% if q.validity_days %}<tr><td>Valid Until</td><td>{{ valid_until|date:"d M Y" }}</td></tr>{% endif %}
-        <tr><td>Currency</td><td>INR (Indian Rupees)</td></tr>
-        <tr><td>Project Type</td><td>{{ type_label }}</td></tr>
-      </table>
-    </div>
-    <div class="cover-foot"><span>www.tresvance.com</span><span>info@tresvance.com</span><span>+91 8129108139</span></div>
+{% for s in doc.sections %}
+<h2 class="sec">{{ forloop.counter }}. {{ s.title }}</h2>
+
+{% if s.key == "overview" %}
+  {% for para in doc.overview_paras %}<p>{{ para|linebreaksbr }}</p>{% endfor %}
+
+{% elif s.key == "scope" %}
+  {% for sec in q.scope_sections %}
+  <div class="item">
+    <span class="no">{{ forloop.parentloop.counter }}.{{ forloop.counter }}</span>
+    {% if q.is_change_request %}
+      <b>{{ sec.title }}</b>
+      {% if sec.description %}<div class="impl"><b>Implementation:</b> {{ sec.description }}</div>{% endif %}
+    {% else %}
+      {% if sec.title %}<b>{{ sec.title }}{% if sec.description %} :{% endif %}</b>{% endif %} {{ sec.description }}
+    {% endif %}
+    {% if sec.items %}<ul class="bul">{% for it in sec.items %}<li>{{ it }}</li>{% endfor %}</ul>{% endif %}
   </div>
+  {% endfor %}
 
-  <div class="content">
-    <div class="section">
-      <div class="section-title">{{ num.overview }}. PROJECT OVERVIEW</div>
-      {% for para in overview.splitlines %}{% if para.strip %}<p class="body">{{ para }}</p>{% endif %}{% endfor %}
-    </div>
+{% elif s.key == "technical" %}
+  {% for para in doc.technical_paras %}<p>{{ para|linebreaksbr }}</p>{% endfor %}
+  {% if q.additional_features %}<ul class="bul">{% for f in q.additional_features %}<li>{{ f }}</li>{% endfor %}</ul>{% endif %}
 
-    {% if num.scope %}
-    <div class="section">
-      <div class="section-title">{{ num.scope }}. {{ scope_heading }}</div>
-      {% for s in q.scope_sections %}
-      <div class="scope-block">
-        <div class="scope-title"><span class="n">{{ num.scope }}.{{ forloop.counter }}</span>{{ s.title|default:"Module" }}</div>
-        {% if s.description %}<div class="scope-desc">{{ s.description }}</div>{% endif %}
-        {% if s.items %}<ul class="points">{% for item in s.items %}<li>{{ item }}</li>{% endfor %}</ul>{% endif %}
-      </div>
+{% elif s.key == "responsibilities" %}
+  <ul class="bul">{% for r in q.client_responsibilities %}<li>{{ r }}</li>{% endfor %}</ul>
+
+{% elif s.key == "commercial" %}
+  <table class="grid">
+    <thead><tr><th class="sl">Sl.</th><th>{% if q.is_change_request %}Description{% else %}Module{% endif %}</th><th class="r" style="width:32mm">Price (Rs)</th></tr></thead>
+    <tbody>
+      {% for ln in doc.price_lines %}
+      <tr>
+        <td class="sl">{{ forloop.counter }}</td>
+        <td><div class="t">{{ ln.name }}</div>{% for d in ln.desc %}<div class="d">{{ d|linebreaksbr }}</div>{% endfor %}</td>
+        <td class="r">{% if c.free %}Free{% else %}{{ ln.price|inr }}{% endif %}</td>
+      </tr>
+      {% empty %}
+      <tr><td class="sl">1</td><td><div class="t">{{ doc.heading }}</div></td><td class="r">{{ c.quote_price|inr }}</td></tr>
       {% endfor %}
-    </div>
-    {% endif %}
+      {% if c.discount %}<tr class="subtle"><td></td><td>Less: Discount</td><td class="r">− {{ c.discount|inr }}</td></tr>{% endif %}
+      {% if c.gst_amount %}
+      <tr class="subtle"><td></td><td>Taxable value</td><td class="r">{{ c.taxable|inr }}</td></tr>
+      <tr class="subtle"><td></td><td>GST @ {{ c.gst_pct|num }}%</td><td class="r">{{ c.gst_amount|inr }}</td></tr>
+      {% endif %}
+      <tr class="total"><td colspan="2">{{ doc.total_label }}</td><td class="r">Rs. {{ c.grand_total|inr }}</td></tr>
+    </tbody>
+  </table>
+  {% if c.free %}
+  <p class="strong-line">Total Amount: Rs. 0 (Free of charge)</p>
+  <p class="note">This change request is provided free of charge{% if doc.change_request.billing_note %} — {{ doc.change_request.billing_note }}{% endif %}. No invoice will be raised for this work.</p>
+  {% else %}
+  <p class="strong-line">Total Amount: Rs. {{ c.grand_total|inr }} ({{ c.amount_in_words }})</p>
+  {% endif %}
+  {% if q.commercial_note %}<p class="note">{{ q.commercial_note }}</p>{% endif %}
 
-    {% if num.features %}
-    <div class="section">
-      <div class="section-title">{{ num.features }}. ADDITIONAL FEATURES &amp; TECHNICAL ENHANCEMENTS</div>
-      <ul class="points">{% for f in q.additional_features %}<li>{{ f }}</li>{% endfor %}</ul>
-    </div>
-    {% endif %}
+{% elif s.key == "payment_terms" %}
+  <table class="grid">
+    <thead><tr><th class="sl">Stage</th><th>Milestone</th><th class="c" style="width:18mm">Share</th><th class="r" style="width:32mm">Amount (Rs)</th></tr></thead>
+    <tbody>
+      {% for st in c.schedule %}
+      <tr><td class="sl">{{ forloop.counter }}</td><td><b>{{ st.name }}</b>{% if st.description %} — {{ st.description }}{% endif %}</td><td class="c">{{ st.share|num }}%</td><td class="r">{{ st.amount|inr }}</td></tr>
+      {% endfor %}
+      <tr class="total"><td colspan="2">Total</td><td class="c">{{ c.schedule_share|num }}%</td><td class="r">{{ doc.schedule_total|inr }}</td></tr>
+    </tbody>
+  </table>
+  {% if doc.payment_note %}<p>{{ doc.payment_note }}</p>{% endif %}
 
-    <div class="section" style="page-break-inside:avoid;break-inside:avoid">
-      <div class="section-title">{{ num.pricing }}. DETAILED PRICING BREAKDOWN</div>
-      <p class="body">The following table provides a module-wise cost breakdown for the complete project:</p>
-      <table class="price">
-        <thead><tr><th>Sl</th><th>Module</th><th class="r">Price (₹)</th></tr></thead>
-        <tbody>
-          {% for r in c.price_rows %}
-          <tr><td class="c">{{ forloop.counter|stringformat:"02d" }}</td><td>{{ r.name }}</td><td class="r">{{ r.price|inr }}</td></tr>
-          {% empty %}
-          <tr><td class="c">01</td><td>Project Design, Development &amp; Delivery</td><td class="r">—</td></tr>
-          {% endfor %}
-          {% if show_tax_rows %}
-          <tr class="adj"><td></td><td style="text-align:right">Sub Total</td><td class="r">{{ c.quote_price|inr }}</td></tr>
-          {% if c.discount %}<tr class="adj"><td></td><td style="text-align:right">Discount</td><td class="r">− {{ c.discount|inr }}</td></tr>{% endif %}
-          {% if c.gst_amount %}<tr class="adj"><td></td><td style="text-align:right">GST @ {{ c.gst_pct|num }}%</td><td class="r">{{ c.gst_amount|inr }}</td></tr>{% endif %}
-          {% endif %}
-          <tr class="total"><td colspan="2" style="text-align:right">TOTAL PROJECT COST</td><td class="r">₹ {{ c.grand_total|inr }}</td></tr>
-        </tbody>
-      </table>
-      <p class="body">Total Amount: ₹ {{ c.grand_total|inr }} ({{ c.amount_in_words }} Rupees Only){% if c.gst_amount %}, inclusive of GST{% endif %}</p>
-    </div>
+{% elif s.key == "terms" %}
+  <table class="kv">
+    <tbody>
+      {% for t in q.terms %}<tr><td style="width:46mm">{{ t.heading }}</td><td>{{ t.content }}</td></tr>{% endfor %}
+      {% if q.amc_line %}<tr><td style="width:46mm">Annual Maintenance (AMC)</td><td>{{ q.amc_line }}</td></tr>{% endif %}
+    </tbody>
+  </table>
 
-    {% if num.terms %}
-    <div class="section">
-      <div class="section-title">{{ num.terms }}. TERMS &amp; CONDITIONS</div>
-      <table class="terms">
-        <tbody>
-          {% for t in q.terms %}<tr><td>{{ t.heading }}</td><td>{{ t.content }}</td></tr>{% endfor %}
-          {% if q.amc_line %}<tr><td>AMC Charge</td><td>{{ q.amc_line }}</td></tr>{% endif %}
-        </tbody>
-      </table>
-    </div>
-    {% endif %}
+{% elif s.key == "payment_details" %}
+  <table class="kv">
+    <tbody>{% for label, value in bank_rows %}<tr><td>{{ label }}</td><td>{{ value }}</td></tr>{% endfor %}</tbody>
+  </table>
+{% endif %}
+{% endfor %}
 
-    <div class="section">
-      <div class="section-title">{{ num.why }}. WHY TRESVANCE SOFTWARES?</div>
-      {% for point in why_points %}<div class="why"><b>•</b><span>{{ point }}</span></div>{% endfor %}
-    </div>
-
-    <div class="section" style="page-break-inside:avoid;break-inside:avoid">
-      <div class="section-title">{{ num.payment }}. PAYMENT DETAILS</div>
-      <table class="bank">
-        <tr><td>ACCOUNT NAME</td><td>: &nbsp;{{ bank.name }}</td></tr>
-        <tr><td>ACC NO</td><td>: &nbsp;{{ bank.account_number }}</td></tr>
-        <tr><td>IFSC</td><td>: &nbsp;{{ bank.ifsc_code }}</td></tr>
-        {% if bank.swift_code %}<tr><td>SWIFT CODE</td><td>: &nbsp;{{ bank.swift_code }}</td></tr>{% endif %}
-        {% if bank.bank_name or bank.branch %}<tr><td>BRANCH</td><td>: &nbsp;{% if bank.bank_name %}{{ bank.bank_name }}{% if bank.branch %}, {% endif %}{% endif %}{{ bank.branch }}</td></tr>{% endif %}
-      </table>
-    </div>
-
-    <div class="closing">
-      <div>
-        <p>Thank you for the opportunity to serve <strong>{{ q.client_name }}</strong>.<br>We look forward to building a world-class solution for your business.</p>
-        <div class="contact">www.tresvance.com | info@tresvance.com | +91 8129108139</div>
-      </div>
-      <div class="sign">
-        <img src="{% static 'home/seal.png' %}" alt="Seal">
-        <div class="who">{{ q.prepared_by }}</div>
-        <div class="role">Authorised Signatory</div>
-      </div>
-    </div>
-  </div>
+<div class="closing">
+  <p><b>{{ doc.closing_1 }}</b></p>
+  <p>{{ doc.closing_2 }}</p>
 </div>
-</body>
-</html>
+{% endblock %}

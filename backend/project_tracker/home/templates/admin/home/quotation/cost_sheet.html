@@ -1,166 +1,114 @@
-{% load quote_tags %}<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Cost Sheet {{ q.ref }} — {{ q.client_name }}</title>
-{% include "admin/home/quotation/_theme.html" %}
+{% extends "admin/home/reports/base.html" %}
+{% load quote_tags %}
+{% block title %}Cost Sheet {{ q.ref }} — {{ q.client_name }}{% endblock %}
+{% block toolbar_title %}Internal cost sheet {{ q.ref }}<small>do not send to the client</small>{% endblock %}
+{% block toolbar_actions %}
+  <a class="tb-btn" href="{% url 'admin:quotation_builder_edit' q.pk %}">← Edit estimate</a>
+  <a class="tb-btn" href="{% url 'admin:quotation_print' q.pk %}">Client quotation</a>
+{% endblock %}
+{% block extra_style %}
 <style>
-  body { background: #e2e8f0; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-  .printbar { background: #111; padding: 10px 24px; display: flex; justify-content: space-between; align-items: center; position: sticky; top: 0; z-index: 10; }
-  .printbar span { font-size: 12px; color: #999; }
-  .printbar .actions { display: flex; gap: 8px; }
-  .printbar a, .printbar button { font-family: inherit; font-size: 12px; font-weight: 600; padding: 7px 16px; border-radius: 4px; cursor: pointer; text-decoration: none; border: 1px solid #444; background: transparent; color: #ddd; }
-  .printbar button.primary { background: #fff; color: #111; border-color: #fff; }
-
-  .doc { width: 210mm; margin: 24px auto; background: #fff; box-shadow: 0 4px 30px rgba(0,0,0,.1); padding: 28px 34px 34px; }
-  .head { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 3px solid var(--primary); padding-bottom: 14px; }
-  .logo { font-size: 26px; font-weight: 700; letter-spacing: 2px; line-height: 1; }
-  .logo .v { color: #29ABE2; }
-  .logo-sub { font-size: 9px; text-transform: uppercase; letter-spacing: 3px; color: var(--text-dim); margin-top: 3px; }
-  .doc-info { text-align: right; }
-  .doc-info h2 { font-size: 15px; letter-spacing: .5px; }
-  .doc-info p { font-size: 11px; color: var(--text-dim); margin-top: 2px; }
-  .conf { display: inline-block; margin-top: 6px; font-size: 10px; font-weight: 700; letter-spacing: 1px; color: var(--danger); border: 1px solid var(--danger-border); background: var(--danger-bg); padding: 2px 8px; border-radius: 4px; }
-
-  .meta { display: grid; grid-template-columns: repeat(4, 1fr); border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); margin: 16px 0 6px; }
-  .meta > div { padding: 10px 12px; border-right: 1px solid var(--border-subtle); }
-  .meta > div:last-child { border-right: none; }
-  .ml { font-size: 9px; text-transform: uppercase; letter-spacing: 1.2px; color: var(--text-dim); font-weight: 600; }
-  .mv { font-size: 13px; font-weight: 700; margin-top: 2px; }
-
-  h3 { font-size: 11px; text-transform: uppercase; letter-spacing: 1.2px; color: var(--text-muted); margin: 22px 0 8px; display: flex; justify-content: space-between; }
-  h3 small { font-size: 11px; letter-spacing: 0; text-transform: none; color: var(--text-dim); font-weight: 600; }
-  table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
-  th { text-align: left; font-size: 10px; text-transform: uppercase; letter-spacing: .8px; color: var(--text-dim); background: var(--bg-alt); padding: 7px 10px; border-bottom: 1px solid var(--border); }
-  td { padding: 7px 10px; border-bottom: 1px solid var(--border-subtle); }
-  th.r, td.r { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
-  tfoot td { font-weight: 700; border-top: 2px solid var(--primary); border-bottom: none; }
-  tr { page-break-inside: avoid; break-inside: avoid; }
-
-  .two { display: grid; grid-template-columns: 1.1fr 1fr; gap: 22px; align-items: start; page-break-inside: avoid; break-inside: avoid; }
-  .wf td { padding: 6px 10px; }
-  .wf tr.sub td { font-weight: 700; border-top: 1px solid var(--border); background: var(--bg-alt); }
-  .wf tr.profit td { color: var(--accent); font-weight: 700; }
-  .wf tr.grand td { background: var(--primary); color: #fff; font-weight: 700; font-size: 14px; border: none; }
-  .kpis { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-  .kpis > div { border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); padding: 10px 12px; }
-  .kpis .big { font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; }
-  .kpis .accent { color: var(--accent); }
-  .kpis .loss { color: var(--danger); }
-  .notes { white-space: pre-line; font-size: 12.5px; color: var(--text-muted); background: var(--bg-alt); border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); padding: 10px 12px; }
-  .foot { margin-top: 26px; padding-top: 10px; border-top: 1px solid var(--border-subtle); display: flex; justify-content: space-between; font-size: 10.5px; color: var(--text-dim); }
-
-  @page { size: A4; margin: 12mm 10mm; }
-  @media print {
-    body { background: #fff; }
-    .printbar { display: none !important; }
-    .doc { width: auto; margin: 0; box-shadow: none; padding: 0; }
-  }
+  .two { display: grid; grid-template-columns: 1.15fr 1fr; gap: 6mm; align-items: start; break-inside: avoid; }
+  .kpis { display: grid; grid-template-columns: 1fr 1fr; gap: 2.5mm; }
+  .kpis > div { border: .75pt solid #000; padding: 2.4mm 3mm; }
+  .kpis .l { font-size: 8pt; font-weight: 700; text-transform: uppercase; letter-spacing: .4pt; color: #555; }
+  .kpis .v { font-size: 14pt; font-weight: 700; margin-top: .6mm; }
+  .gain { color: #1d7a3a; }
+  .loss { color: #b42318; }
+  .grid tr.grand td { background: #111; color: #fff; font-weight: 700; }
+  .notes { white-space: pre-line; border: .75pt solid #000; padding: 2.5mm 3mm; background: #f6f6f6; }
 </style>
-</head>
-<body>
+{% endblock %}
 
-<div class="printbar">
-  <span>Internal cost sheet · {{ q.ref }} · do not send to the client</span>
-  <div class="actions">
-    <a href="{% url 'admin:quotation_builder_edit' q.pk %}">← Edit estimate</a>
-    <a href="{% url 'admin:quotation_print' q.pk %}">Client quotation</a>
-    <button class="primary" onclick="window.print()">Print / Save PDF</button>
+{% block document %}
+<h1 class="doc-title">Project Cost Sheet</h1>
+<div class="meta">
+  <div><b>Client:</b> {{ q.client_name }}</div>
+  <div><b>Project:</b> {{ q.project_title|default:q.project_type_label }}{% if q.is_change_request and q.change_request %} · Change request {{ q.change_request.ref }}{% endif %}</div>
+  <div><b>Quote Reference:</b> {{ q.ref }} · {{ q.get_status_display }}</div>
+  <div><b>Date:</b> {{ q.quote_date|date:"d/m/Y" }}</div>
+  <div style="margin-top:2mm"><span class="tag conf">Internal · Confidential</span>{% if c.free %} <span class="tag free">Free change request</span>{% endif %}</div>
+</div>
+
+<h2 class="sec">1. Developer Cost</h2>
+<p class="note">{{ c.total_hours|num }} hours · about {{ c.working_days }} working day{{ c.working_days|pluralize }}{% if c.team_size > 1 %} ({{ c.parallel_days }} with {{ c.team_size }} developers in parallel){% endif %}</p>
+<table class="grid">
+  <thead><tr><th>Phase / module</th><th>Developer</th><th class="r">Hours</th><th class="r">Rate (Rs/hr)</th><th class="r">Cost (Rs)</th></tr></thead>
+  <tbody>
+    {% for ln in c.lines %}
+    <tr><td>{{ ln.module }}</td><td>{{ ln.member }}</td><td class="r">{{ ln.hours|num }}</td><td class="r">{{ ln.rate|inr }}</td><td class="r">{{ ln.cost|inr }}</td></tr>
+    {% empty %}
+    <tr><td colspan="5">No developer rows.</td></tr>
+    {% endfor %}
+    <tr class="total"><td colspan="2">Total developer cost</td><td class="r">{{ c.total_hours|num }}</td><td></td><td class="r">Rs. {{ c.dev_cost|inr }}</td></tr>
+  </tbody>
+</table>
+
+<h2 class="sec">2. Payout per Developer</h2>
+<table class="grid">
+  <thead><tr><th>Developer</th><th>Phases</th><th class="r">Hours</th><th class="r">Payout (Rs)</th></tr></thead>
+  <tbody>
+    {% for m in c.members %}
+    <tr><td class="t">{{ m.name }}</td><td>{{ m.modules|join:", " }}</td><td class="r">{{ m.hours|num }}</td><td class="r t">{{ m.cost|inr }}</td></tr>
+    {% empty %}
+    <tr><td colspan="4">No developers assigned.</td></tr>
+    {% endfor %}
+  </tbody>
+</table>
+
+{% if c.others %}
+<h2 class="sec">3. Other Direct Costs</h2>
+<table class="grid">
+  <thead><tr><th>Item</th><th>On quotation</th><th class="r">Amount (Rs)</th></tr></thead>
+  <tbody>
+    {% for o in c.others %}<tr><td>{{ o.item }}</td><td>{% if o.show %}Separate line{% else %}Spread across modules{% endif %}</td><td class="r">{{ o.amount|inr }}</td></tr>{% endfor %}
+    <tr class="total"><td colspan="2">Total other costs</td><td class="r">Rs. {{ c.other_cost|inr }}</td></tr>
+  </tbody>
+</table>
+{% endif %}
+
+<h2 class="sec">{% if c.others %}4{% else %}3{% endif %}. Price Build-up</h2>
+<div class="two">
+  <table class="grid" style="margin-top:0">
+    <tbody>
+      <tr><td>Developer cost</td><td class="r">{{ c.dev_cost|inr }}</td></tr>
+      <tr><td>Other direct costs</td><td class="r">{{ c.other_cost|inr }}</td></tr>
+      <tr><td>Contingency ({{ c.contingency_pct|num }}%)</td><td class="r">{{ c.contingency_amount|inr }}</td></tr>
+      <tr class="total"><td>Total cost</td><td class="r">{{ c.total_cost|inr }}</td></tr>
+      {% if c.free %}
+      <tr><td>Price to client</td><td class="r">Free</td></tr>
+      <tr class="grand"><td>Cost absorbed</td><td class="r">Rs. {{ c.total_cost|inr }}</td></tr>
+      {% else %}
+      <tr><td class="gain t">Profit ({{ c.profit_pct|num }}% markup{% if q.round_to %}, rounded{% endif %})</td><td class="r gain t">{{ c.profit_amount|inr }}</td></tr>
+      <tr class="total"><td>Quote price</td><td class="r">{{ c.quote_price|inr }}</td></tr>
+      {% if c.discount %}<tr><td>Discount</td><td class="r">− {{ c.discount|inr }}</td></tr>{% endif %}
+      {% if c.gst_amount %}<tr><td>GST ({{ c.gst_pct|num }}%)</td><td class="r">{{ c.gst_amount|inr }}</td></tr>{% endif %}
+      <tr class="grand"><td>Client pays</td><td class="r">Rs. {{ c.grand_total|inr }}</td></tr>
+      {% endif %}
+    </tbody>
+  </table>
+  <div class="kpis">
+    <div><div class="l">{% if c.free %}Cost absorbed{% else %}Net profit{% endif %}</div><div class="v {% if c.net_profit < 0 %}loss{% else %}gain{% endif %}">Rs. {{ c.net_profit|inr }}</div></div>
+    <div><div class="l">Margin on price</div><div class="v">{{ c.margin_on_price|num }}%</div></div>
+    <div><div class="l">Markup on cost</div><div class="v">{{ c.markup_on_cost|num }}%</div></div>
+    <div><div class="l">Effective rate</div><div class="v">{% if c.total_hours %}Rs. {% widthratio c.taxable c.total_hours 1 %}/h{% else %}—{% endif %}</div></div>
   </div>
 </div>
 
-<div class="doc">
-  <div class="head">
-    <div>
-      <div class="logo">TRES<span class="v">V</span>ANCE</div>
-      <div class="logo-sub">Softwares</div>
-    </div>
-    <div class="doc-info">
-      <h2>PROJECT COST SHEET</h2>
-      <p>Ref {{ q.ref }} · {{ q.quote_date|date:"d M Y" }}</p>
-      <span class="conf">INTERNAL · CONFIDENTIAL</span>
-    </div>
-  </div>
+{% if not c.free %}
+<h2 class="sec">{% if c.others %}5{% else %}4{% endif %}. As Shown on the Client Quotation</h2>
+<table class="grid">
+  <thead><tr><th class="sl">Sl.</th><th>Module</th><th class="r">Price (Rs)</th></tr></thead>
+  <tbody>
+    {% for r in c.price_rows %}<tr><td class="sl">{{ forloop.counter }}</td><td>{{ r.name }}</td><td class="r">{{ r.price|inr }}</td></tr>{% endfor %}
+    {% for st in c.schedule %}<tr class="subtle"><td></td><td>Payment stage: {{ st.name }} ({{ st.share|num }}%)</td><td class="r">{{ st.amount|inr }}</td></tr>{% endfor %}
+  </tbody>
+</table>
+{% endif %}
 
-  <div class="meta">
-    <div><div class="ml">Client</div><div class="mv">{{ q.client_name }}</div></div>
-    <div><div class="ml">Project</div><div class="mv">{{ q.project_title|default:q.project_type_label }}</div></div>
-    <div><div class="ml">Type</div><div class="mv">{{ q.project_type_label }}</div></div>
-    <div><div class="ml">Status</div><div class="mv">{{ q.get_status_display }}</div></div>
-  </div>
-
-  <h3>Developer cost <small>{{ c.total_hours|num }} h · ≈ {{ c.working_days }} working day{{ c.working_days|pluralize }}{% if c.team_size > 1 %} ({{ c.parallel_days }} with {{ c.team_size }} developers){% endif %}</small></h3>
-  <table>
-    <thead><tr><th>Phase / module</th><th>Developer</th><th class="r">Hours</th><th class="r">Rate ₹/hr</th><th class="r">Cost ₹</th></tr></thead>
-    <tbody>
-      {% for ln in c.lines %}
-      <tr><td>{{ ln.module }}</td><td>{{ ln.member }}</td><td class="r">{{ ln.hours|num }}</td><td class="r">{{ ln.rate|inr }}</td><td class="r">{{ ln.cost|inr }}</td></tr>
-      {% empty %}
-      <tr><td colspan="5" style="color:var(--text-dim)">No developer rows.</td></tr>
-      {% endfor %}
-    </tbody>
-    <tfoot><tr><td colspan="2">Total developer cost</td><td class="r">{{ c.total_hours|num }}</td><td></td><td class="r">₹{{ c.dev_cost|inr }}</td></tr></tfoot>
-  </table>
-
-  <h3>Payout per developer</h3>
-  <table>
-    <thead><tr><th>Developer</th><th>Phases</th><th class="r">Hours</th><th class="r">Payout ₹</th></tr></thead>
-    <tbody>
-      {% for m in c.members %}
-      <tr><td><b>{{ m.name }}</b></td><td style="color:var(--text-muted)">{{ m.modules|join:", " }}</td><td class="r">{{ m.hours|num }}</td><td class="r"><b>{{ m.cost|inr }}</b></td></tr>
-      {% empty %}
-      <tr><td colspan="4" style="color:var(--text-dim)">No developers assigned.</td></tr>
-      {% endfor %}
-    </tbody>
-  </table>
-
-  {% if c.others %}
-  <h3>Other direct costs</h3>
-  <table>
-    <thead><tr><th>Item</th><th>On quotation</th><th class="r">Amount ₹</th></tr></thead>
-    <tbody>
-      {% for o in c.others %}<tr><td>{{ o.item }}</td><td style="color:var(--text-muted)">{% if o.show %}Separate line{% else %}Spread across modules{% endif %}</td><td class="r">{{ o.amount|inr }}</td></tr>{% endfor %}
-    </tbody>
-    <tfoot><tr><td colspan="2">Total other costs</td><td class="r">₹{{ c.other_cost|inr }}</td></tr></tfoot>
-  </table>
-  {% endif %}
-
-  <h3>Price build-up</h3>
-  <div class="two">
-    <table class="wf">
-      <tbody>
-        <tr><td>Developer cost</td><td class="r">₹{{ c.dev_cost|inr }}</td></tr>
-        <tr><td>Other direct costs</td><td class="r">₹{{ c.other_cost|inr }}</td></tr>
-        <tr><td>Contingency ({{ c.contingency_pct|num }}%)</td><td class="r">₹{{ c.contingency_amount|inr }}</td></tr>
-        <tr class="sub"><td>Total cost</td><td class="r">₹{{ c.total_cost|inr }}</td></tr>
-        <tr class="profit"><td>Profit ({{ c.profit_pct|num }}% markup{% if q.round_to %}, rounded{% endif %})</td><td class="r">₹{{ c.profit_amount|inr }}</td></tr>
-        <tr class="sub"><td>Quote price</td><td class="r">₹{{ c.quote_price|inr }}</td></tr>
-        {% if c.discount %}<tr><td>Discount</td><td class="r">− ₹{{ c.discount|inr }}</td></tr>{% endif %}
-        {% if c.gst_amount %}<tr><td>GST ({{ c.gst_pct|num }}%)</td><td class="r">₹{{ c.gst_amount|inr }}</td></tr>{% endif %}
-        <tr class="grand"><td>Client pays</td><td class="r">₹{{ c.grand_total|inr }}</td></tr>
-      </tbody>
-    </table>
-    <div class="kpis">
-      <div><div class="ml">Net profit</div><div class="big {% if c.net_profit < 0 %}loss{% else %}accent{% endif %}">₹{{ c.net_profit|inr }}</div></div>
-      <div><div class="ml">Margin on price</div><div class="big">{{ c.margin_on_price|num }}%</div></div>
-      <div><div class="ml">Markup on cost</div><div class="big">{{ c.markup_on_cost|num }}%</div></div>
-      <div><div class="ml">Effective rate</div><div class="big">{% if c.total_hours %}₹{% widthratio c.taxable c.total_hours 1 %}/h{% else %}—{% endif %}</div></div>
-    </div>
-  </div>
-
-  <h3>As shown on the client quotation</h3>
-  <table>
-    <thead><tr><th>Module</th><th class="r">Price ₹</th></tr></thead>
-    <tbody>{% for r in c.price_rows %}<tr><td>{{ r.name }}</td><td class="r">{{ r.price|inr }}</td></tr>{% endfor %}</tbody>
-  </table>
-
-  {% if q.internal_notes %}
-  <h3>Internal notes</h3>
-  <div class="notes">{{ q.internal_notes }}</div>
-  {% endif %}
-
-  <div class="foot"><span>Tresvance Softwares · internal document</span><span>Generated {% now "d M Y, h:i A" %}</span></div>
-</div>
-</body>
-</html>
+{% if q.internal_notes %}
+<h2 class="sec">Internal Notes</h2>
+<div class="notes">{{ q.internal_notes }}</div>
+{% endif %}
+<p class="note" style="margin-top:6mm">Internal document · generated {% now "d/m/Y, h:i A" %}</p>
+{% endblock %}

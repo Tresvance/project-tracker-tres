@@ -18,6 +18,9 @@ Flow:
     GST             = taxable x GST %
     grand total     = taxable + GST                      (what the client pays)
     net profit      = taxable - total cost               (GST is pass-through)
+
+A free change request (free=True) is still costed, but its price is zero: the
+whole cost shows as a loss (cost absorbed) and no payment stages are produced.
 """
 import math
 from decimal import ROUND_HALF_UP, Decimal
@@ -43,8 +46,8 @@ def _whole(x):
 
 
 def amount_in_words(n):
-    """Indian numbering: 125000 -> 'One Lakh Twenty Five Thousand'."""
-    n = int(round(n or 0))
+    """Indian numbering: 125000 -> 'One Lakh Twenty-Five Thousand'."""
+    n = int(_whole(_num(n)))
     if n <= 0:
         return "Zero"
     ones = ["", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten",
@@ -56,7 +59,7 @@ def amount_in_words(n):
         if k < 20:
             return ones[k]
         if k < 100:
-            return tens[k // 10] + (" " + ones[k % 10] if k % 10 else "")
+            return tens[k // 10] + ("-" + ones[k % 10] if k % 10 else "")
         if k < 1000:
             return ones[k // 100] + " Hundred" + (" " + words(k % 100) if k % 100 else "")
         if k < 100000:
@@ -68,8 +71,50 @@ def amount_in_words(n):
     return words(n)
 
 
+def rupees_in_words(amount):
+    """35000 -> 'Thirty-Five Thousand Rupees Only'; paise are added when present."""
+    rupees, paise = divmod(int(_whole(_num(amount) * 100)), 100)
+    text = amount_in_words(rupees) + " Rupees"
+    if paise:
+        text += " and " + amount_in_words(paise) + " Paise"
+    return text + " Only"
+
+
+def payment_schedule(stages, grand_total, taxable=None):
+    """Amount of each payment stage.
+
+    Stages are [{name, description, share}] with share in %. When the shares add
+    up to 100, every stage but the last is a whole-rupee amount and the last
+    stage takes the remainder, so the stages always sum to the exact total.
+    """
+    grand_total = _num(grand_total)
+    taxable = grand_total if taxable is None else _num(taxable)
+    rows = []
+    for raw in stages or []:
+        if not isinstance(raw, dict):
+            continue
+        share = _num(raw.get("share"), hi=100)
+        name = str(raw.get("name") or "").strip()
+        description = str(raw.get("description") or "").strip()
+        if not (name or description or share):
+            continue
+        rows.append({"name": name or "Stage %d" % (len(rows) + 1), "description": description, "share": share})
+    total_share = _r2(sum(r["share"] for r in rows))
+    exact = total_share == 100
+    for r in rows:
+        amount = grand_total * r["share"] / 100
+        r["amount"] = _whole(amount) if exact else _r2(amount)
+        r["taxable"] = _r2(taxable * r["share"] / 100)
+    if rows and exact:
+        rows[-1]["amount"] = _r2(grand_total - sum(r["amount"] for r in rows[:-1]))
+        rows[-1]["taxable"] = _r2(taxable - sum(r["taxable"] for r in rows[:-1]))
+    for r in rows:
+        r["gst"] = _r2(r["amount"] - r["taxable"])
+    return rows, total_share
+
+
 def compute_quotation(team_lines, other_costs, contingency_pct=0, profit_pct=0,
-                      discount_amount=0, gst_pct=0, round_to=0):
+                      discount_amount=0, gst_pct=0, round_to=0, free=False, payment_stages=None):
     contingency_pct = _num(contingency_pct, hi=1000)
     profit_pct = _num(profit_pct, hi=1000)
     gst_pct = _num(gst_pct, hi=100)
@@ -121,14 +166,14 @@ def compute_quotation(team_lines, other_costs, contingency_pct=0, profit_pct=0,
     contingency_amount = _r2(base_cost * contingency_pct / 100)
     total_cost = _r2(base_cost + contingency_amount)
 
-    raw_price = total_cost * (1 + profit_pct / 100)
+    raw_price = 0.0 if free else total_cost * (1 + profit_pct / 100)
     if round_to > 0 and raw_price > 0:
         quote_price = float(math.ceil(_r2(raw_price) / round_to - 1e-9) * round_to)
     else:
         quote_price = _whole(raw_price)
     profit_amount = _r2(quote_price - total_cost)
 
-    discount = _r2(min(_num(discount_amount), quote_price))
+    discount = 0.0 if free else _r2(min(_num(discount_amount), quote_price))
     taxable = _r2(quote_price - discount)
     gst_amount = _r2(taxable * gst_pct / 100)
     grand_total = _r2(taxable + gst_amount)
@@ -155,6 +200,8 @@ def compute_quotation(team_lines, other_costs, contingency_pct=0, profit_pct=0,
             if residual:
                 biggest = max(price_rows, key=lambda r: r["price"])
                 biggest["price"] = _r2(biggest["price"] + residual)
+
+    schedule, schedule_share = payment_schedule([] if free else payment_stages, grand_total, taxable)
 
     team_size = len([m for m in members if m != "Unassigned"]) or (1 if total_hours else 0)
     working_days = math.ceil(total_hours / 8) if total_hours else 0
@@ -188,5 +235,8 @@ def compute_quotation(team_lines, other_costs, contingency_pct=0, profit_pct=0,
         "team_size": team_size,
         "working_days": working_days,
         "parallel_days": parallel_days,
-        "amount_in_words": amount_in_words(grand_total),
+        "amount_in_words": rupees_in_words(grand_total),
+        "free": bool(free),
+        "schedule": schedule,
+        "schedule_share": schedule_share,
     }

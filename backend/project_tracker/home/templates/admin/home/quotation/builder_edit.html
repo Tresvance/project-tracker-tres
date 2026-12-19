@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{{ title }} — Project Estimator</title>
+<title>{{ title }} — Quotation &amp; Estimation</title>
 {% include "admin/home/quotation/_theme.html" %}
 <style>
   .layout { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 20px; max-width: 1440px; margin: 0 auto; padding: 20px 28px 80px; align-items: start; }
@@ -15,7 +15,7 @@
   .sec { scroll-margin-top: 72px; }
   .sec-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; padding: 14px 18px; border-bottom: 1px solid var(--border-subtle); }
   .sec-head h2 { font-size: 14px; font-weight: 700; display: flex; align-items: center; gap: 9px; }
-  .sec-head h2 .n { width: 22px; height: 22px; border-radius: 50%; background: var(--primary); color: #fff; font-size: 11px; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+  .sec-head h2 .n { width: 22px; height: 22px; border-radius: 50%; background: rgba(26, 188, 248, .14); color: var(--brand); border: 1px solid rgba(26, 188, 248, .35); font-size: 11px; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
   .sec-head p { font-size: 12px; color: var(--text-dim); margin: 2px 0 0 31px; }
   .sec-tools { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
   .sec-body { padding: 16px 18px; }
@@ -23,6 +23,23 @@
   .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px 14px; }
   .span2 { grid-column: span 2; }
   .req { color: var(--danger); }
+  .lbl-note { text-transform: none; letter-spacing: 0; font-weight: 400; }
+
+  .seg { display: inline-flex; border: 1px solid var(--border); border-radius: var(--radius-sm); overflow: hidden; background: var(--bg-input); }
+  .seg button { font-family: inherit; font-size: 12px; font-weight: 600; color: var(--text-muted); background: none; border: none; padding: 7px 14px; cursor: pointer; }
+  .seg button + button { border-left: 1px solid var(--border); }
+  .seg button.on { background: rgba(26, 188, 248, .14); color: var(--brand); }
+  .seg button.on[data-billing="FREE"] { background: var(--violet-bg); color: var(--violet); }
+  .seg button:disabled { cursor: not-allowed; opacity: .6; }
+  .cr-box { border: 1px solid var(--border); background: var(--bg-alt); border-radius: var(--radius-sm); padding: 12px; display: grid; gap: 10px; }
+  .cr-row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .cr-row input { flex: 1; min-width: 220px; }
+  .cr-links { display: flex; gap: 6px; flex-wrap: wrap; }
+
+  .banner { border-radius: var(--radius-sm); padding: 10px 12px; font-size: 12.5px; border: 1px solid; margin-bottom: 14px; }
+  .banner.free { background: var(--violet-bg); border-color: var(--violet-border); color: #dcc6ff; }
+  .banner.warn { background: var(--warning-bg); border-color: var(--warning-border); color: #f2d78a; }
+  .banner b { color: #fff; }
 
   table.rows { width: 100%; border-collapse: collapse; }
   table.rows th { text-align: left; font-size: 11px; text-transform: uppercase; letter-spacing: .5px; color: var(--text-dim); font-weight: 600; padding: 0 6px 6px; white-space: nowrap; }
@@ -32,7 +49,8 @@
   table.rows tfoot td { padding-top: 10px; border-top: 1px solid var(--border-subtle); font-weight: 700; }
   .cost-cell { font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
   .x { width: 28px; height: 28px; border-radius: var(--radius-sm); border: 1px solid transparent; background: none; color: var(--text-dim); cursor: pointer; font-size: 15px; line-height: 1; }
-  .x:hover { color: var(--danger); background: var(--danger-bg); border-color: var(--danger-border); }
+  .x:hover:not(:disabled) { color: var(--danger); background: var(--danger-bg); border-color: var(--danger-border); }
+  .x:disabled { opacity: .3; cursor: default; }
   .row-tools { display: flex; gap: 8px; align-items: center; justify-content: space-between; margin-top: 10px; flex-wrap: wrap; }
   .rate-tool { display: flex; gap: 6px; align-items: center; font-size: 12px; color: var(--text-dim); }
   .rate-tool input { width: 90px; padding: 5px 8px; }
@@ -44,23 +62,43 @@
   .chip b { display: block; font-size: 13px; color: var(--text-main); }
   .chip span { color: var(--text-dim); }
 
-  .pct-field { position: relative; }
-  .quick { display: flex; gap: 4px; margin-top: 6px; flex-wrap: wrap; }
-  .quick button { font-family: inherit; font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--border); background: var(--bg-surface); color: var(--text-muted); cursor: pointer; }
-  .quick button:hover, .quick button.on { border-color: var(--accent); color: var(--accent); background: var(--accent-bg); }
+  .quick { display: flex; gap: 4px; margin-top: 6px; flex-wrap: wrap; align-items: center; }
+  .quick button { font-family: inherit; font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--border); background: var(--bg-input); color: var(--text-muted); cursor: pointer; }
+  .quick button:hover, .quick button.on { border-color: var(--brand-strong); color: var(--brand); background: rgba(26, 188, 248, .08); }
   .explain { margin-top: 14px; background: var(--bg-alt); border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); padding: 10px 12px; font-size: 12px; color: var(--text-muted); }
   .explain b { color: var(--text-main); }
+  .check { display: inline-flex; gap: 8px; align-items: center; font-size: 13px; color: var(--text-muted); cursor: pointer; }
+  .check input { width: auto; }
+
   .preview-table { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 13px; }
-  .preview-table td { padding: 6px 10px; border-bottom: 1px solid var(--border-subtle); }
-  .preview-table td:last-child { text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
-  .preview-table tr.tot td { font-weight: 700; border-bottom: none; border-top: 2px solid var(--primary); }
+  .preview-table td { padding: 7px 10px; border-bottom: 1px solid var(--border-subtle); vertical-align: top; }
+  .preview-table td.p { text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; width: 120px; }
+  .preview-table td.sl { width: 34px; color: var(--text-dim); font-family: var(--mono); font-size: 12px; }
+  .preview-table .nm { font-weight: 600; margin-bottom: 4px; }
+  .preview-table textarea { font-size: 12px; padding: 5px 8px; }
+  .preview-table tr.tot td { font-weight: 700; border-bottom: none; border-top: 2px solid var(--border-hover); }
+  .preview-table tr.minor td { color: var(--text-muted); }
 
   .scope-item { border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 12px; margin-bottom: 10px; background: var(--bg-alt); }
   .scope-head { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; }
   .scope-num { font-family: var(--mono); font-size: 12px; font-weight: 600; color: var(--text-dim); min-width: 30px; }
   .scope-head input { font-weight: 600; }
-  .scope-item textarea { margin-top: 6px; background: var(--bg-surface); }
+  .scope-item textarea { margin-top: 6px; }
   .term-row { display: grid; grid-template-columns: 200px 1fr 28px; gap: 8px; margin-bottom: 8px; align-items: start; }
+  .stage-warn { font-size: 12px; color: var(--warning); margin-top: 8px; }
+  .divider { border-top: 1px dashed var(--border); margin: 18px 0 14px; }
+
+  .bill-kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 14px; }
+  .bill-kpis div { background: var(--bg-alt); border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); padding: 9px 11px; }
+  .bill-kpis span { display: block; font-size: 10.5px; text-transform: uppercase; letter-spacing: .5px; color: var(--text-dim); font-weight: 600; }
+  .bill-kpis b { font-size: 16px; font-variant-numeric: tabular-nums; }
+  .bill-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  .bill-table th { text-align: left; font-size: 11px; text-transform: uppercase; letter-spacing: .5px; color: var(--text-dim); font-weight: 600; padding: 7px 8px; border-bottom: 1px solid var(--border-subtle); white-space: nowrap; }
+  .bill-table td { padding: 8px; border-bottom: 1px solid var(--border-subtle); vertical-align: middle; }
+  .bill-table td.r, .bill-table th.r { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .bill-table .acts { display: flex; gap: 4px; justify-content: flex-end; flex-wrap: wrap; }
+  .bill-table a.num-link { font-family: var(--mono); font-weight: 600; color: var(--info); text-decoration: none; font-size: 12px; }
+  .overdue { color: var(--warning); font-size: 11px; font-weight: 600; }
 
   aside { position: sticky; top: 72px; }
   .summary { overflow: hidden; }
@@ -73,13 +111,15 @@
   .sum-row.total b { font-weight: 700; }
   .sum-row.accent b, .sum-row.accent { color: var(--accent); }
   .sum-note { font-size: 11px; color: var(--text-dim); margin: -3px 0 4px; text-align: right; }
-  .grand { background: var(--primary); color: #fff; padding: 14px 18px; }
+  .grand { background: linear-gradient(135deg, #0f3d5c, #12324a); border-top: 1px solid rgba(26, 188, 248, .25); color: #fff; padding: 14px 18px; }
+  .grand.free { background: linear-gradient(135deg, #2f2150, #251a3f); border-top-color: var(--violet-border); }
   .grand span { font-size: 11px; text-transform: uppercase; letter-spacing: .6px; opacity: .75; font-weight: 600; }
   .grand b { display: block; font-size: 28px; font-weight: 700; letter-spacing: -.5px; font-variant-numeric: tabular-nums; line-height: 1.2; margin-top: 2px; }
-  .grand small { display: block; font-size: 11px; opacity: .7; margin-top: 2px; }
+  .grand small { display: block; font-size: 11px; opacity: .75; margin-top: 2px; }
   .profit-box { padding: 12px 18px; background: var(--accent-bg); border-top: 1px solid var(--accent-border); font-size: 12px; color: var(--accent); }
   .profit-box b { font-size: 15px; }
   .profit-box.loss { background: var(--danger-bg); border-color: var(--danger-border); color: var(--danger); }
+  .profit-box.free { background: var(--violet-bg); border-color: var(--violet-border); color: var(--violet); }
   .sum-actions { padding: 14px 18px; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; border-top: 1px solid var(--border-subtle); }
   .sum-actions .btn { justify-content: center; }
   .sum-actions .full { grid-column: span 2; }
@@ -92,10 +132,9 @@
     aside { position: static; }
   }
   @media (max-width: 700px) {
-    .grid2, .grid3 { grid-template-columns: 1fr; }
+    .grid2, .grid3, .bill-kpis { grid-template-columns: 1fr; }
     .span2 { grid-column: auto; }
     .term-row { grid-template-columns: 1fr 28px; }
-    .term-row textarea { grid-column: 1; }
     .layout { padding: 14px; }
   }
 </style>
@@ -104,9 +143,11 @@
 
 <header class="topbar">
   <div class="topbar-left">
-    <a class="back-link" href="{% url 'admin:quotation_builder' %}">← Estimates</a>
+    <img class="brand-logo" src="{{ logo_light_url }}" alt="Tresvance">
+    <span class="brand-sep"></span>
+    <a class="back-link" href="{% url 'admin:quotation_builder' %}" id="back-link">← Quotation &amp; Estimation</a>
     <div class="topbar-title">
-      <h1>Project Estimator <span class="tag" id="ref-tag">{% if quote %}{{ quote.ref }}{% else %}New{% endif %}</span></h1>
+      <h1><span id="kind-title">Estimate</span> <span class="tag" id="ref-tag">{% if quote %}{{ quote.ref }}{% else %}New{% endif %}</span></h1>
     </div>
   </div>
   <div class="topbar-right">
@@ -123,21 +164,50 @@
       <a href="#sec-client">1 · Client &amp; project</a>
       <a href="#sec-team">2 · Developer cost</a>
       <a href="#sec-other">3 · Other costs</a>
-      <a href="#sec-pricing">4 · Profit &amp; pricing</a>
-      <a href="#sec-scope">5 · Scope of work</a>
-      <a href="#sec-terms">6 · Terms</a>
+      <a href="#sec-pricing">4 · Pricing &amp; summary</a>
+      <a href="#sec-scope">5 · Quotation content</a>
+      <a href="#sec-terms">6 · Payment &amp; terms</a>
+      <a href="#sec-billing">7 · Billing &amp; invoices</a>
     </nav>
 
     <!-- 1. Client & project -->
     <section class="card sec" id="sec-client">
-      <div class="sec-head"><div><h2><span class="n">1</span>Client &amp; project</h2><p>Who the quotation is for and what kind of project it is.</p></div></div>
+      <div class="sec-head"><div><h2><span class="n">1</span>Client &amp; project</h2><p>Who the quotation is for, and whether it costs a new project or a change request.</p></div></div>
       <div class="sec-body">
         <div class="grid2">
+          <div class="span2">
+            <label class="lbl">Quotation for</label>
+            <div class="seg" id="kind-seg">
+              <button type="button" data-kind="PROJECT">New project</button>
+              <button type="button" data-kind="CHANGE_REQUEST">Change request</button>
+            </div>
+          </div>
+          <div class="span2 cr-box" id="cr-wrap" hidden>
+            <div>
+              <label class="lbl" for="f-change_request_id">Change request</label>
+              <select id="f-change_request_id">
+                <option value="">— Choose a change request —</option>
+                {% for r in change_requests %}<option value="{{ r.id }}">{{ r.label }}</option>{% endfor %}
+              </select>
+            </div>
+            <div>
+              <label class="lbl">Billing</label>
+              <div class="cr-row">
+                <div class="seg" id="billing-seg">
+                  <button type="button" data-billing="CHARGEABLE" {% if not can_change_cr %}disabled{% endif %}>Chargeable</button>
+                  <button type="button" data-billing="FREE" {% if not can_change_cr %}disabled{% endif %}>Free of charge</button>
+                </div>
+                <input type="text" id="f-billing_note" data-field="billing_note" placeholder="Reason (optional), e.g. Covered under the free support period" {% if not can_change_cr %}disabled{% endif %}>
+              </div>
+              <p class="hint" style="margin-top:6px">Saved on the change request. Free change requests are still costed here (cost absorbed) but are priced at zero and never invoiced.</p>
+            </div>
+            <div class="cr-links" id="cr-links"></div>
+          </div>
           <div><label class="lbl" for="f-client_name">Client / company name <span class="req">*</span></label><input type="text" id="f-client_name" data-field="client_name" placeholder="e.g. Venad Finances Pvt Ltd"></div>
           <div><label class="lbl" for="f-client_contact">Contact person</label><input type="text" id="f-client_contact" data-field="client_contact"></div>
           <div><label class="lbl" for="f-client_email">Email</label><input type="text" id="f-client_email" data-field="client_email"></div>
           <div><label class="lbl" for="f-client_phone">Phone</label><input type="text" id="f-client_phone" data-field="client_phone"></div>
-          <div class="span2"><label class="lbl" for="f-client_address">Client address</label><textarea id="f-client_address" data-field="client_address" rows="2"></textarea></div>
+          <div class="span2"><label class="lbl" for="f-client_address">Client address <span class="lbl-note">(printed on invoices)</span></label><textarea id="f-client_address" data-field="client_address" rows="2"></textarea></div>
           <div><label class="lbl" for="f-project_title">Project title</label><input type="text" id="f-project_title" data-field="project_title" placeholder="e.g. Corporate Website"></div>
           <div>
             <label class="lbl" for="f-project_type">Project type</label>
@@ -161,7 +231,7 @@
           </div>
           <div><label class="lbl" for="f-quote_date">Quote date</label><input type="date" id="f-quote_date" data-field="quote_date"></div>
           <div><label class="lbl" for="f-validity_days">Valid for (days)</label><input type="number" min="0" id="f-validity_days" data-field="validity_days"></div>
-          <div><label class="lbl" for="f-quote_ref">Quote reference</label><input type="text" id="f-quote_ref" data-field="quote_ref" placeholder="Auto: TRES-QT-0001"></div>
+          <div><label class="lbl" for="f-quote_ref">Quote reference</label><input type="text" id="f-quote_ref" data-field="quote_ref" placeholder="Auto: next TRES number"></div>
           <div><label class="lbl" for="f-prepared_by">Prepared by</label><input type="text" id="f-prepared_by" data-field="prepared_by"></div>
         </div>
       </div>
@@ -207,11 +277,12 @@
       </div>
     </section>
 
-    <!-- 4. Profit & pricing -->
+    <!-- 4. Pricing & commercial summary -->
     <section class="card sec" id="sec-pricing">
-      <div class="sec-head"><div><h2><span class="n">4</span>Profit &amp; pricing</h2><p>Your margin is added on top of the total cost to get the quote price.</p></div></div>
+      <div class="sec-head"><div><h2><span class="n">4</span>Pricing &amp; commercial summary</h2><p>Your margin is added on top of the total cost; the summary table is what the client sees.</p></div></div>
       <div class="sec-body">
-        <div class="grid3">
+        <div class="banner free" id="free-banner" hidden><b>Free change request.</b> The client is not charged and no invoice can be raised. The cost below is absorbed by Tresvance.</div>
+        <div class="grid3" id="pricing-fields">
           <div>
             <label class="lbl" for="f-contingency_pct">Contingency / buffer %</label>
             <input type="number" min="0" step="0.5" id="f-contingency_pct" data-field="contingency_pct">
@@ -239,41 +310,79 @@
           </div>
         </div>
         <div class="explain" id="explain"></div>
-        <div style="margin-top:16px">
-          <div class="sub-h">Price breakdown the client will see (no hours or rates)</div>
-          <table class="preview-table"><tbody id="price-preview"></tbody></table>
+
+        <div class="divider"></div>
+        <div class="sub-h">Commercial summary on the quotation <span class="lbl-note">(no hours or rates)</span></div>
+        <label class="check"><input type="checkbox" id="f-summary_single"> Show as one line instead of one line per module</label>
+        <div class="grid2" id="single-wrap" style="margin-top:10px" hidden>
+          <div class="span2"><label class="lbl" for="f-summary_title">Line title</label><input type="text" id="f-summary_title" data-field="summary_title" placeholder="e.g. Website Design &amp; Development with Backend Product Management"></div>
+          <div class="span2"><label class="lbl" for="f-summary_description">Line description</label><textarea id="f-summary_description" data-field="summary_description" rows="3" placeholder="What is included, e.g. Home, About Us, Product pages, Contact form, admin panel, SEO and deployment with SSL."></textarea></div>
         </div>
+        <table class="preview-table"><tbody id="price-preview"></tbody></table>
+        <div style="margin-top:12px"><label class="lbl" for="f-commercial_note">Note under the total <span class="lbl-note">(optional)</span></label><input type="text" id="f-commercial_note" data-field="commercial_note" placeholder="e.g. Domain and hosting charges are not included in this quotation."></div>
       </div>
     </section>
 
-    <!-- 5. Scope of work -->
+    <!-- 5. Quotation content -->
     <section class="card sec" id="sec-scope">
       <div class="sec-head">
-        <div><h2><span class="n">5</span>Scope of work</h2><p>Pages / modules and their features. Printed as numbered sections in the quotation.</p></div>
+        <div><h2><span class="n">5</span>Quotation content</h2><p>Heading, overview, scope, technical features and client responsibilities, printed in this order.</p></div>
       </div>
       <div class="sec-body">
-        <label class="lbl" for="f-overview">Project overview paragraph</label>
-        <textarea id="f-overview" data-field="overview" rows="3" placeholder="Leave blank to use the standard overview paragraph."></textarea>
-        <div style="margin-top:16px" id="scope-list"></div>
+        <div class="grid2">
+          <div><label class="lbl" for="f-document_title">Document heading</label><input type="text" id="f-document_title" data-field="document_title"></div>
+          <div><label class="lbl" for="f-service_type">Service type</label><input type="text" id="f-service_type" data-field="service_type"></div>
+          <div class="span2"><label class="lbl" for="f-overview">Overview <span class="lbl-note">(blank line between paragraphs)</span></label><textarea id="f-overview" data-field="overview" rows="4" placeholder="Leave blank to use the standard overview paragraph."></textarea></div>
+        </div>
+        <div class="sub-h" style="margin-top:18px" id="scope-heading">Scope of work · 2.x items</div>
+        <div id="scope-list"></div>
         <button class="btn btn-sm btn-dashed" type="button" id="add-scope">+ Add page / module</button>
-        <div style="margin-top:18px">
-          <label class="lbl" for="f-features">Additional features &amp; technical enhancements <span style="text-transform:none;letter-spacing:0;font-weight:400">(one per line)</span></label>
-          <textarea id="f-features" rows="4"></textarea>
+        <div class="divider"></div>
+        <div class="grid2">
+          <div class="span2"><label class="lbl" for="f-technical_features">Technical features paragraph</label><textarea id="f-technical_features" data-field="technical_features" rows="3" placeholder="e.g. The website front-end will be built using React for a fast, modular and maintainable interface..."></textarea></div>
+          <div><label class="lbl" for="f-features">Technical feature points <span class="lbl-note">(one per line)</span></label><textarea id="f-features" rows="5"></textarea></div>
+          <div><label class="lbl" for="f-responsibilities">Client responsibilities <span class="lbl-note">(one per line)</span></label><textarea id="f-responsibilities" rows="5"></textarea></div>
         </div>
       </div>
     </section>
 
-    <!-- 6. Terms -->
+    <!-- 6. Payment & terms -->
     <section class="card sec" id="sec-terms">
-      <div class="sec-head"><div><h2><span class="n">6</span>Terms &amp; conditions</h2><p>Payment terms, timeline, support and validity.</p></div></div>
+      <div class="sec-head"><div><h2><span class="n">6</span>Payment &amp; terms</h2><p>Payment stages (each one becomes an invoice), terms and closing lines.</p></div></div>
       <div class="sec-body">
+        <div class="sub-h">Payment stages</div>
+        <table class="rows">
+          <thead><tr><th style="width:20%">Stage</th><th>When payable</th><th class="r" style="width:11%">Share %</th><th class="r" style="width:15%">Amount</th><th></th></tr></thead>
+          <tbody id="stage-body"></tbody>
+          <tfoot><tr><td colspan="2">Total</td><td class="r num" id="stage-share">0%</td><td class="r cost-cell" id="stage-amount">₹0</td><td></td></tr></tfoot>
+        </table>
+        <div class="row-tools">
+          <button class="btn btn-sm btn-dashed" type="button" id="add-stage">+ Add stage</button>
+          <div class="quick" id="stage-presets"><span class="hint">Presets:</span>
+            <button type="button" data-preset="50-50">50 / 50</button>
+            <button type="button" data-preset="40-30-30">40 / 30 / 30</button>
+            <button type="button" data-preset="100">100% on completion</button>
+          </div>
+        </div>
+        <div class="stage-warn" id="stage-warn"></div>
+        <div style="margin-top:12px"><label class="lbl" for="f-payment_note">Note under payment terms <span class="lbl-note">(blank = standard advance note)</span></label><input type="text" id="f-payment_note" data-field="payment_note"></div>
+
+        <div class="divider"></div>
+        <div class="sub-h">Terms &amp; conditions</div>
         <div id="terms-list"></div>
         <button class="btn btn-sm btn-dashed" type="button" id="add-term">+ Add term</button>
         <div style="margin-top:16px" class="grid2">
-          <div class="span2"><label class="lbl" for="f-amc_line">AMC charge line <span style="text-transform:none;letter-spacing:0;font-weight:400">(leave blank to hide)</span></label><input type="text" id="f-amc_line" data-field="amc_line" placeholder="e.g. 8000 (CLOUD + SSL) + 4000 (SUPPORT) = 12,000 INR/YR"></div>
-          <div class="span2"><label class="lbl" for="f-internal_notes">Internal notes <span style="text-transform:none;letter-spacing:0;font-weight:400">(never shown to the client)</span></label><textarea id="f-internal_notes" data-field="internal_notes" rows="3"></textarea></div>
+          <div class="span2"><label class="lbl" for="f-amc_line">AMC charge line <span class="lbl-note">(leave blank to hide)</span></label><input type="text" id="f-amc_line" data-field="amc_line" placeholder="e.g. 8000 (CLOUD + SSL) + 4000 (SUPPORT) = 12,000 INR/YR"></div>
+          <div class="span2"><label class="lbl" for="f-closing_note">Closing line <span class="lbl-note">(blank = standard)</span></label><input type="text" id="f-closing_note" data-field="closing_note" placeholder="We look forward to building your digital platform with the best solutions."></div>
+          <div class="span2"><label class="lbl" for="f-internal_notes">Internal notes <span class="lbl-note">(never shown to the client)</span></label><textarea id="f-internal_notes" data-field="internal_notes" rows="3"></textarea></div>
         </div>
       </div>
+    </section>
+
+    <!-- 7. Billing & invoices -->
+    <section class="card sec" id="sec-billing">
+      <div class="sec-head"><div><h2><span class="n">7</span>Billing &amp; invoices</h2><p>Raise an invoice for each payment stage and record payments.</p></div></div>
+      <div class="sec-body" id="billing-body"></div>
     </section>
   </main>
 
@@ -287,12 +396,12 @@
         <div class="sum-row"><span>Other costs</span><b id="s-other">₹0</b></div>
         <div class="sum-row"><span>Contingency <em id="s-cp"></em></span><b id="s-cont">₹0</b></div>
         <div class="sum-row total"><span>Total cost</span><b id="s-cost">₹0</b></div>
-        <div class="sum-row accent"><span>Profit <em id="s-pp"></em></span><b id="s-profit">₹0</b></div>
+        <div class="sum-row accent" id="s-profit-row"><span>Profit <em id="s-pp"></em></span><b id="s-profit">₹0</b></div>
         <div class="sum-row total"><span>Quote price</span><b id="s-price">₹0</b></div>
         <div class="sum-row" id="s-disc-row"><span>Discount</span><b id="s-disc">₹0</b></div>
         <div class="sum-row" id="s-gst-row"><span>GST <em id="s-gp"></em></span><b id="s-gst">₹0</b></div>
       </div>
-      <div class="grand"><span>Client pays</span><b id="s-grand">₹0</b><small id="s-words"></small></div>
+      <div class="grand" id="grand"><span>Client pays</span><b id="s-grand">₹0</b><small id="s-words"></small></div>
       <div class="profit-box" id="profit-box"></div>
       <div class="sum-actions">
         <button class="btn btn-primary full" type="button" data-save="" {% if not can_save %}disabled{% endif %}>Save estimate</button>
@@ -309,13 +418,21 @@
 {% csrf_token %}
 {{ initial|json_script:"q-initial" }}
 {{ templates|json_script:"q-templates" }}
+{{ change_requests|json_script:"q-crs" }}
+{{ billing|json_script:"q-billing" }}
 <script>
 (function () {
   'use strict';
   const SAVE_URL = "{% url 'admin:quotation_builder_save' %}";
+  const CR_REPORT_URL = "{% url 'admin:changerequest_client_report' 0 %}";
+  const CR_EDIT_URL = "{% url 'admin:home_changerequest_change' 0 %}";
   const CAN_SAVE = {{ can_save|yesno:"true,false" }};
+  const CAN_INVOICE = {{ can_invoice|yesno:"true,false" }};
+  const CAN_DELETE = {{ can_delete|yesno:"true,false" }};
   const S = JSON.parse(document.getElementById('q-initial').textContent);
   const TEMPLATES = JSON.parse(document.getElementById('q-templates').textContent);
+  const CRS = JSON.parse(document.getElementById('q-crs').textContent);
+  let BILLING = JSON.parse(document.getElementById('q-billing').textContent);
   const csrf = document.querySelector('[name=csrfmiddlewaretoken]').value;
   const $ = (id) => document.getElementById(id);
   let dirty = false;
@@ -328,6 +445,7 @@
   };
   const fmtNum = (n) => (Number(n) || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 });
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const fmtDate = (iso) => { if (!iso) return '—'; const p = iso.split('-'); return p[2] + '/' + p[1] + '/' + p[0]; };
 
   // ── Calculation: mirror of home/quotation_calc.py ───────────────────────
   function num(v, hi) {
@@ -350,13 +468,13 @@
   const whole = (x) => Math.floor(x + 0.5);
 
   function words(n) {
-    n = Math.round(n || 0);
+    n = whole(num(n));
     if (n <= 0) return 'Zero';
     const ones = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve', 'Thirteen', 'Fourteen', 'Fifteen', 'Sixteen', 'Seventeen', 'Eighteen', 'Nineteen'];
     const tens = ['', '', 'Twenty', 'Thirty', 'Forty', 'Fifty', 'Sixty', 'Seventy', 'Eighty', 'Ninety'];
     const w = (k) => {
       if (k < 20) return ones[k];
-      if (k < 100) return tens[Math.floor(k / 10)] + (k % 10 ? ' ' + ones[k % 10] : '');
+      if (k < 100) return tens[Math.floor(k / 10)] + (k % 10 ? '-' + ones[k % 10] : '');
       if (k < 1000) return ones[Math.floor(k / 100)] + ' Hundred' + (k % 100 ? ' ' + w(k % 100) : '');
       if (k < 100000) return w(Math.floor(k / 1000)) + ' Thousand' + (k % 1000 ? ' ' + w(k % 1000) : '');
       if (k < 10000000) return w(Math.floor(k / 100000)) + ' Lakh' + (k % 100000 ? ' ' + w(k % 100000) : '');
@@ -364,8 +482,39 @@
     };
     return w(n);
   }
+  function rupeesWords(amount) {
+    const p = whole(num(amount) * 100);
+    const rupees = Math.floor(p / 100), paise = p % 100;
+    return words(rupees) + ' Rupees' + (paise ? ' and ' + words(paise) + ' Paise' : '') + ' Only';
+  }
+
+  function schedule(stages, grand, taxable) {
+    const rows = [];
+    (stages || []).forEach(st => {
+      const share = num(st.share, 100), name = String(st.name || '').trim(), description = String(st.description || '').trim();
+      if (!(name || description || share)) return;
+      rows.push({ name: name || 'Stage ' + (rows.length + 1), description, share });
+    });
+    const totalShare = r2(rows.reduce((s, r) => s + r.share, 0));
+    const exact = totalShare === 100;
+    rows.forEach(r => {
+      const amount = grand * r.share / 100;
+      r.amount = exact ? whole(amount) : r2(amount);
+      r.taxable = r2(taxable * r.share / 100);
+    });
+    if (rows.length && exact) {
+      const head = rows.slice(0, -1), last = rows[rows.length - 1];
+      last.amount = r2(grand - head.reduce((s, r) => s + r.amount, 0));
+      last.taxable = r2(taxable - head.reduce((s, r) => s + r.taxable, 0));
+    }
+    return { rows, totalShare };
+  }
+
+  const isCR = () => S.kind === 'CHANGE_REQUEST';
+  const isFree = () => isCR() && !!S.change_request_id && S.billing_type === 'FREE';
 
   function calc() {
+    const free = isFree();
     const cp = num(S.contingency_pct, 1000), pp = num(S.profit_pct, 1000), gp = num(S.gst_pct, 100);
     const rt = Math.floor(num(S.round_to, 100000));
     const modules = new Map(), members = new Map();
@@ -388,10 +537,10 @@
     const base = r2(dev + other);
     const cont = r2(base * cp / 100);
     const total = r2(base + cont);
-    const raw = total * (1 + pp / 100);
+    const raw = free ? 0 : total * (1 + pp / 100);
     const price = (rt > 0 && raw > 0) ? Math.ceil(r2(raw) / rt - 1e-9) * rt : whole(raw);
     const profit = r2(price - total);
-    const discount = r2(Math.min(num(S.discount_amount), price));
+    const discount = free ? 0 : r2(Math.min(num(S.discount_amount), price));
     const taxable = r2(price - discount);
     const gst = r2(taxable * gp / 100);
     const grand = r2(taxable + gst);
@@ -412,19 +561,113 @@
         }
       }
     }
+    const sched = schedule(free ? [] : S.payment_stages, grand, taxable);
     const team = [...members.keys()].filter(k => k !== 'Unassigned').length || (hours ? 1 : 0);
     return {
-      modules, members, hours: r2(hours), dev, other, cont, total, cp, pp, gp, price, profit, discount, taxable, gst, grand, net,
+      free, modules, members, hours: r2(hours), dev, other, cont, total, cp, pp, gp, price, profit, discount, taxable, gst, grand, net,
       margin: taxable > 0 ? r2(net / taxable * 100) : 0,
       markup: total > 0 ? r2(net / total * 100) : 0,
-      priceRows, team,
+      priceRows, team, sched,
       days: hours ? Math.ceil(hours / 8) : 0,
       parallelDays: team ? Math.ceil(hours / (8 * team)) : 0,
     };
   }
 
+  // ── Kind / change request ───────────────────────────────────────────────
+  const TYPE_HEADINGS = { WEBSITE: 'Website Design & Development', WEB_APP: 'Web Application Development', ECOMMERCE: 'E-Commerce Platform Development', ERP: 'ERP Software Development', MOBILE: 'Mobile App Development', CUSTOM: 'Custom Software Development' };
+  function autoHeading() {
+    if (isCR()) return 'Change Request Quotation';
+    if (S.project_type === 'OTHER') return S.custom_project_type || 'Software Development';
+    return TYPE_HEADINGS[S.project_type] || 'Software Development';
+  }
+  function renderKind() {
+    document.querySelectorAll('#kind-seg button').forEach(b => b.classList.toggle('on', b.dataset.kind === S.kind));
+    document.querySelectorAll('#billing-seg button').forEach(b => b.classList.toggle('on', b.dataset.billing === S.billing_type));
+    $('cr-wrap').hidden = !isCR();
+    $('f-change_request_id').value = S.change_request_id || '';
+    $('kind-title').textContent = isCR() ? 'Change request costing' : 'Project estimate';
+    $('free-banner').hidden = !isFree();
+    $('f-document_title').placeholder = 'Auto: ' + autoHeading().toUpperCase();
+    $('f-service_type').placeholder = isCR() ? 'Auto: Change Request — project name' : 'Auto: ' + autoHeading();
+    $('scope-heading').textContent = isCR() ? 'Requested changes · 2.x items (title = the change, text = implementation details)' : (S.project_type === 'WEBSITE' ? 'Scope of website development · 2.x items' : 'Scope of work · 2.x items');
+    $('add-scope').textContent = isCR() ? '+ Add change point' : '+ Add page / module';
+    const id = S.change_request_id;
+    $('cr-links').innerHTML = id
+      ? '<a class="btn btn-sm btn-secondary" href="' + CR_EDIT_URL.replace('/0/', '/' + id + '/') + '" target="_blank" rel="noopener">Open change request</a>'
+        + '<a class="btn btn-sm btn-secondary" href="' + CR_REPORT_URL.replace('/0/', '/' + id + '/') + '" target="_blank" rel="noopener">Change request report</a>'
+      : '';
+  }
+  document.querySelectorAll('#kind-seg button').forEach(b => b.addEventListener('click', () => {
+    if (S.kind === b.dataset.kind) return;
+    S.kind = b.dataset.kind;
+    markDirty(); renderKind(); refresh(true);
+  }));
+  document.querySelectorAll('#billing-seg button').forEach(b => b.addEventListener('click', () => {
+    if (S.billing_type === b.dataset.billing) return;
+    if (b.dataset.billing === 'FREE' && BILLING && BILLING.invoices.some(i => i.status !== 'CANCELLED')) {
+      toast('This quotation has invoices. Cancel them before making the change request free.', true);
+      return;
+    }
+    S.billing_type = b.dataset.billing;
+    markDirty(); renderKind(); refresh(true); renderBilling();
+  }));
+  $('f-change_request_id').addEventListener('change', e => {
+    const id = e.target.value ? parseInt(e.target.value, 10) : null;
+    S.change_request_id = id;
+    const cr = CRS.find(r => r.id === id);
+    if (cr) { S.billing_type = cr.billing_type; S.billing_note = cr.billing_note || ''; $('f-billing_note').value = S.billing_note; }
+    markDirty(); renderKind(); refresh(true);
+  });
+
   // ── Summary rendering ───────────────────────────────────────────────────
-  function refresh() {
+  let previewKey = null;
+  function renderPreview(c) {
+    const single = !!S.summary_single;
+    const names = c.free ? ['__free__'] : (single ? ['__single__'] : c.priceRows.map(r => r.name));
+    const key = names.join('\u0001') + '|' + c.discount + '|' + c.gst + '|' + (c.free ? S.summary_title : '');
+    const tbody = $('price-preview');
+    if (key !== previewKey) {
+      previewKey = key;
+      let html = '';
+      if (c.free) {
+        html += '<tr><td class="sl">01</td><td><div class="nm">' + esc(S.summary_title || 'Implementation of the requested changes') + '</div><div class="hint">Free of charge. No invoice will be raised.</div></td><td class="p">Free</td></tr>';
+      } else if (single) {
+        html += '<tr><td class="sl">01</td><td><div class="nm" id="single-name"></div><div class="hint" id="single-desc"></div></td><td class="p" data-price="single"></td></tr>';
+      } else if (c.priceRows.length) {
+        html += c.priceRows.map((r, i) => '<tr><td class="sl">' + String(i + 1).padStart(2, '0') + '</td><td><div class="nm">' + esc(r.name) + '</div>'
+          + '<textarea rows="1" data-note="' + esc(r.name) + '" placeholder="Description printed under this line (optional)">' + esc((S.price_notes || {})[r.name] || '') + '</textarea></td>'
+          + '<td class="p" data-price="' + i + '"></td></tr>').join('');
+      } else {
+        html += '<tr><td></td><td class="hint">The price breakdown appears once costs are added.</td><td></td></tr>';
+      }
+      if (!c.free && c.discount) html += '<tr class="minor"><td></td><td>Less: discount</td><td class="p" data-price="disc"></td></tr>';
+      if (!c.free && c.gst) html += '<tr class="minor"><td></td><td>GST @ <span data-gp></span>%</td><td class="p" data-price="gst"></td></tr>';
+      html += '<tr class="tot"><td></td><td>' + (isCR() ? 'Total change request cost' : 'Total project cost (one-time)') + '</td><td class="p" data-price="grand"></td></tr>';
+      tbody.innerHTML = html;
+    }
+    tbody.querySelectorAll('[data-price]').forEach(td => {
+      const k = td.dataset.price;
+      if (k === 'single') td.textContent = inr(c.price);
+      else if (k === 'disc') td.textContent = '−' + inr(c.discount);
+      else if (k === 'gst') td.textContent = inr(c.gst);
+      else if (k === 'grand') td.textContent = c.free ? '₹0' : inr(c.grand);
+      else if (c.priceRows[+k]) td.textContent = inr(c.priceRows[+k].price);
+    });
+    tbody.querySelectorAll('[data-gp]').forEach(el => { el.textContent = fmtNum(c.gp); });
+    const sn = $('single-name'), sd = $('single-desc');
+    if (sn) sn.textContent = S.summary_title || autoHeading();
+    if (sd) sd.textContent = S.summary_description || '';
+  }
+  $('price-preview').addEventListener('input', e => {
+    if (!e.target.dataset.note) return;
+    S.price_notes = S.price_notes || {};
+    const v = e.target.value;
+    if (v.trim()) S.price_notes[e.target.dataset.note] = v; else delete S.price_notes[e.target.dataset.note];
+    markDirty();
+  });
+
+  function refresh(force) {
+    if (force) previewKey = null;
     const c = calc();
     $('team-hours').textContent = fmtNum(c.hours) + ' h';
     $('team-cost').textContent = inr(c.dev);
@@ -447,44 +690,63 @@
     $('s-cp').textContent = '(' + fmtNum(c.cp) + '%)';
     $('s-cont').textContent = inr(c.cont);
     $('s-cost').textContent = inr(c.total);
+    $('s-profit-row').style.display = c.free ? 'none' : '';
     $('s-pp').textContent = '(' + fmtNum(c.pp) + '%)';
     $('s-profit').textContent = inr(c.profit);
-    $('s-price').textContent = inr(c.price);
+    $('s-price').textContent = c.free ? 'Free' : inr(c.price);
     $('s-disc-row').style.display = c.discount ? '' : 'none';
     $('s-disc').textContent = '−' + inr(c.discount);
-    $('s-gst-row').style.display = c.gp ? '' : 'none';
+    $('s-gst-row').style.display = (c.gp && !c.free) ? '' : 'none';
     $('s-gp').textContent = '(' + fmtNum(c.gp) + '%)';
     $('s-gst').textContent = inr(c.gst);
-    $('s-grand').textContent = inr(c.grand);
-    $('s-words').textContent = c.grand ? words(c.grand) + ' Rupees Only' : '';
+    $('grand').classList.toggle('free', c.free);
+    $('s-grand').textContent = c.free ? 'Free' : inr(c.grand);
+    $('s-words').textContent = c.free ? 'Free change request · not invoiced' : (c.grand ? rupeesWords(c.grand) : '');
 
     const box = $('profit-box');
-    box.classList.toggle('loss', c.net < 0);
-    box.innerHTML = c.net < 0
-      ? 'Loss of <b>' + inr(-c.net) + '</b><br>The discount is larger than your profit. This quote is below cost.'
-      : 'Net profit <b>' + inr(c.net) + '</b><br>' + fmtNum(c.margin) + '% of the price · ' + fmtNum(c.markup) + '% markup on cost';
+    box.classList.toggle('free', c.free);
+    box.classList.toggle('loss', !c.free && c.net < 0);
+    box.innerHTML = c.free
+      ? 'Cost absorbed <b>' + inr(c.total) + '</b><br>Free change request: the client is not charged.'
+      : c.net < 0
+        ? 'Loss of <b>' + inr(-c.net) + '</b><br>The discount is larger than your profit. This quote is below cost.'
+        : 'Net profit <b>' + inr(c.net) + '</b><br>' + fmtNum(c.margin) + '% of the price · ' + fmtNum(c.markup) + '% markup on cost';
 
-    $('explain').innerHTML = c.total
-      ? 'Total cost <b>' + inr(c.total) + '</b> + ' + fmtNum(c.pp) + '% profit = <b>' + inr(c.price) + '</b>'
-        + (c.price !== whole(c.total * (1 + c.pp / 100)) ? ' (rounded up)' : '')
-        + '. ' + (c.discount ? 'After the ' + inr(c.discount) + ' discount, your' : 'Your')
-        + ' net profit is <b>' + inr(c.net) + '</b>: ' + fmtNum(c.margin) + '% of the price, ' + fmtNum(c.markup) + '% markup on cost.'
-        + (c.gp ? ' GST of ' + inr(c.gst) + ' is added on top and paid to the government.' : '')
-      : 'Add developer hours and rates in section 2 to calculate the price.';
+    $('explain').innerHTML = c.free
+      ? 'Total cost <b>' + inr(c.total) + '</b> is absorbed. Profit, discount and GST do not apply to a free change request.'
+      : c.total
+        ? 'Total cost <b>' + inr(c.total) + '</b> + ' + fmtNum(c.pp) + '% profit = <b>' + inr(c.price) + '</b>'
+          + (c.price !== whole(c.total * (1 + c.pp / 100)) ? ' (rounded up)' : '')
+          + '. ' + (c.discount ? 'After the ' + inr(c.discount) + ' discount, your' : 'Your')
+          + ' net profit is <b>' + inr(c.net) + '</b>: ' + fmtNum(c.margin) + '% of the price, ' + fmtNum(c.markup) + '% markup on cost.'
+          + (c.gp ? ' GST of ' + inr(c.gst) + ' is added on top and paid to the government.' : '')
+        : 'Add developer hours and rates in section 2 to calculate the price.';
 
-    $('price-preview').innerHTML = c.priceRows.length
-      ? c.priceRows.map((r, i) => '<tr><td>' + String(i + 1).padStart(2, '0') + '. ' + esc(r.name) + '</td><td>' + inr(r.price) + '</td></tr>').join('')
-        + (c.discount ? '<tr><td>Discount</td><td>−' + inr(c.discount) + '</td></tr>' : '')
-        + (c.gst ? '<tr><td>GST @ ' + fmtNum(c.gp) + '%</td><td>' + inr(c.gst) + '</td></tr>' : '')
-        + '<tr class="tot"><td>Total project cost</td><td>' + inr(c.grand) + '</td></tr>'
-      : '<tr><td class="hint">The price breakdown appears once costs are added.</td><td></td></tr>';
+    renderPreview(c);
+
+    // Payment stage amounts
+    const sched = schedule(S.payment_stages, c.grand, c.taxable);
+    let si = 0;
+    S.payment_stages.forEach((st, i) => {
+      const cell = document.querySelector('#stage-body tr[data-i="' + i + '"] .cost-cell');
+      const counted = !!(String(st.name || '').trim() || String(st.description || '').trim() || num(st.share, 100));
+      if (cell) cell.textContent = c.free ? '—' : (counted ? inr(sched.rows[si].amount) : '');
+      if (counted) si++;
+    });
+    $('stage-share').textContent = fmtNum(sched.totalShare) + '%';
+    $('stage-amount').textContent = c.free ? '—' : inr(sched.rows.reduce((s, r) => s + r.amount, 0));
+    $('stage-warn').textContent = c.free
+      ? 'Free change request: payment stages are not printed and no invoices are raised.'
+      : (S.payment_stages.length && sched.totalShare !== 100 ? 'The shares add up to ' + fmtNum(sched.totalShare) + '%, not 100%.' : '');
   }
 
   function markDirty() {
+    const first = !dirty;
     dirty = true;
     const el = $('saved-state');
     el.textContent = 'Unsaved changes';
     el.classList.add('dirty');
+    if (first && BILLING) renderBilling();
   }
 
   // ── Simple fields ───────────────────────────────────────────────────────
@@ -493,7 +755,7 @@
     el.value = S[k] == null ? '' : S[k];
     el.addEventListener('input', () => {
       S[k] = el.value;
-      if (k === 'project_type') toggleCustomType();
+      if (k === 'project_type' || k === 'custom_project_type') { toggleCustomType(); renderKind(); }
       markDirty();
       refresh();
     });
@@ -501,13 +763,22 @@
   function toggleCustomType() { $('custom-type-wrap').hidden = S.project_type !== 'OTHER'; }
   toggleCustomType();
 
+  const singleEl = $('f-summary_single');
+  singleEl.checked = !!S.summary_single;
+  $('single-wrap').hidden = !S.summary_single;
+  singleEl.addEventListener('change', () => {
+    S.summary_single = singleEl.checked;
+    $('single-wrap').hidden = !S.summary_single;
+    markDirty(); refresh(true);
+  });
+
   document.querySelectorAll('[data-quick]').forEach(group => {
     const k = group.dataset.quick;
     group.querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
       S[k] = b.textContent;
       $('f-' + k).value = b.textContent;
       markDirty();
-      refresh();
+      refresh(true);
     }));
   });
 
@@ -516,11 +787,12 @@
   rateInput.value = localStorage.getItem('qt_default_rate') || '250';
   rateInput.addEventListener('input', () => localStorage.setItem('qt_default_rate', rateInput.value));
   const defaultRate = () => num(rateInput.value, 1000000);
+  S.team_lines.forEach(ln => { if (ln.rate === null || ln.rate === undefined) ln.rate = defaultRate(); });
   $('apply-rate').addEventListener('click', () => {
     if (!S.team_lines.length) return;
     if (!confirm('Set ₹' + fmtNum(defaultRate()) + '/hr on all ' + S.team_lines.length + ' developer rows?')) return;
     S.team_lines.forEach(ln => { ln.rate = defaultRate(); });
-    renderTeam(); markDirty(); refresh();
+    renderTeam(); markDirty(); refresh(true);
   });
 
   // ── Developer rows ──────────────────────────────────────────────────────
@@ -560,7 +832,7 @@
       '<tr data-i="' + i + '">'
       + '<td><input type="text" data-k="item" value="' + esc(o.item) + '" placeholder="e.g. Cloud hosting (1st year)"></td>'
       + '<td><input type="number" min="0" data-k="amount" value="' + esc(o.amount) + '" style="text-align:right"></td>'
-      + '<td><label style="display:flex;gap:6px;align-items:center;font-size:12px;color:var(--text-muted)"><input type="checkbox" data-k="show"' + (o.show !== false ? ' checked' : '') + '> Separate line</label></td>'
+      + '<td><label class="check" style="font-size:12px"><input type="checkbox" data-k="show"' + (o.show !== false ? ' checked' : '') + '> Separate line</label></td>'
       + '<td><button type="button" class="x" data-remove title="Remove">×</button></td>'
       + '</tr>').join('') || '<tr><td colspan="4" class="hint" style="padding:10px 6px">No other costs. Add hosting, domain or licences if this project needs them.</td></tr>';
   }
@@ -585,16 +857,17 @@
 
   // ── Scope sections ──────────────────────────────────────────────────────
   function renderScope() {
+    const cr = isCR();
     $('scope-list').innerHTML = S.scope_sections.map((s, i) =>
       '<div class="scope-item" data-i="' + i + '">'
       + '<div class="scope-head"><span class="scope-num">2.' + (i + 1) + '</span>'
-      + '<input type="text" data-k="title" value="' + esc(s.title) + '" placeholder="Page / module name, e.g. Home Page">'
+      + '<input type="text" data-k="title" value="' + esc(s.title) + '" placeholder="' + (cr ? 'The requested change' : 'Page / module name, e.g. Core Website Pages') + '">'
       + '<button type="button" class="x" data-move="-1" title="Move up"' + (i === 0 ? ' disabled' : '') + '>↑</button>'
       + '<button type="button" class="x" data-move="1" title="Move down"' + (i === S.scope_sections.length - 1 ? ' disabled' : '') + '>↓</button>'
       + '<button type="button" class="x" data-remove title="Remove">×</button></div>'
-      + '<textarea data-k="description" rows="1" placeholder="Short intro (optional)">' + esc(s.description) + '</textarea>'
-      + '<textarea data-k="items" rows="' + Math.max(3, (s.items || []).length + 1) + '" placeholder="Features, one per line">' + esc((s.items || []).join('\n')) + '</textarea>'
-      + '</div>').join('') || '<p class="hint" style="margin-bottom:10px">No pages or modules yet. Use <b>Load template</b> in section 2, or add them here.</p>';
+      + '<textarea data-k="description" rows="2" placeholder="' + (cr ? 'Implementation details' : 'Description, e.g. Development of Home, About Us and general pages with responsive design.') + '">' + esc(s.description) + '</textarea>'
+      + '<textarea data-k="items" rows="' + Math.max(2, (s.items || []).length + 1) + '" placeholder="Bullet points (optional), one per line">' + esc((s.items || []).join('\n')) + '</textarea>'
+      + '</div>').join('') || '<p class="hint" style="margin-bottom:10px">Nothing here yet. Use <b>Load template</b> in section 2, or add items here.</p>';
   }
   $('scope-list').addEventListener('input', e => {
     const box = e.target.closest('.scope-item');
@@ -623,12 +896,65 @@
     if (inputs[0]) inputs[0].focus();
   });
 
-  const featuresEl = $('f-features');
-  featuresEl.value = (S.additional_features || []).join('\n');
-  featuresEl.addEventListener('input', () => {
-    S.additional_features = featuresEl.value.split('\n').map(x => x.trim()).filter(Boolean);
-    markDirty();
+  function bindLines(id, key) {
+    const el = $(id);
+    el.value = (S[key] || []).join('\n');
+    el.addEventListener('input', () => {
+      S[key] = el.value.split('\n').map(x => x.trim()).filter(Boolean);
+      markDirty();
+    });
+    return el;
+  }
+  const featuresEl = bindLines('f-features', 'additional_features');
+  bindLines('f-responsibilities', 'client_responsibilities');
+
+  // ── Payment stages ──────────────────────────────────────────────────────
+  const PRESETS = {
+    '50-50': [
+      { name: 'Advance', description: 'payable on acceptance of this quotation, before work begins', share: 50 },
+      { name: 'Balance', description: 'payable on completion of the project, before final deployment / go-live', share: 50 },
+    ],
+    '40-30-30': [
+      { name: 'Advance', description: 'payable on acceptance of this quotation, before work begins', share: 40 },
+      { name: 'Design approval', description: 'payable on approval of the UI/UX design', share: 30 },
+      { name: 'Go-live', description: 'payable on completion, before final deployment / go-live', share: 30 },
+    ],
+    '100': [
+      { name: 'Full Payment', description: 'payable on completion and delivery of the work', share: 100 },
+    ],
+  };
+  function renderStages() {
+    $('stage-body').innerHTML = S.payment_stages.map((st, i) =>
+      '<tr data-i="' + i + '">'
+      + '<td><input type="text" data-k="name" value="' + esc(st.name) + '" placeholder="e.g. Advance"></td>'
+      + '<td><input type="text" data-k="description" value="' + esc(st.description) + '" placeholder="e.g. payable on acceptance of this quotation"></td>'
+      + '<td><input type="number" min="0" max="100" data-k="share" value="' + esc(st.share) + '" style="text-align:right"></td>'
+      + '<td class="r cost-cell"></td>'
+      + '<td><button type="button" class="x" data-remove title="Remove">×</button></td>'
+      + '</tr>').join('') || '<tr><td colspan="5" class="hint" style="padding:10px 6px">No payment stages: the quotation will not show payment terms. Pick a preset below.</td></tr>';
+  }
+  $('stage-body').addEventListener('input', e => {
+    const tr = e.target.closest('tr[data-i]');
+    if (!tr || !e.target.dataset.k) return;
+    S.payment_stages[+tr.dataset.i][e.target.dataset.k] = e.target.value;
+    markDirty(); refresh();
   });
+  $('stage-body').addEventListener('click', e => {
+    if (!e.target.matches('[data-remove]')) return;
+    S.payment_stages.splice(+e.target.closest('tr').dataset.i, 1);
+    renderStages(); markDirty(); refresh();
+  });
+  $('add-stage').addEventListener('click', () => {
+    S.payment_stages.push({ name: '', description: '', share: '' });
+    renderStages(); refresh();
+    const inputs = document.querySelectorAll('#stage-body tr:last-child input');
+    if (inputs[0]) inputs[0].focus();
+  });
+  document.querySelectorAll('[data-preset]').forEach(b => b.addEventListener('click', () => {
+    if (S.payment_stages.length && !confirm('Replace the current payment stages?')) return;
+    S.payment_stages = PRESETS[b.dataset.preset].map(s => Object.assign({}, s));
+    renderStages(); markDirty(); refresh();
+  }));
 
   // ── Terms ───────────────────────────────────────────────────────────────
   function renderTerms() {
@@ -665,12 +991,121 @@
     if ((hasTeam || hasScope) && !confirm('Replace the current developer rows' + (hasScope ? ' and scope of work' : '') + ' with the "' + label + '" template?')) return;
     S.team_lines = t.team.map(r => ({ module: r.module, member: '', hours: r.hours, rate: defaultRate() }));
     S.scope_sections = t.scope.map(s => ({ title: s.title, description: s.description, items: s.items.slice() }));
-    if (!S.additional_features.length || confirm('Also replace the additional features list with the template list?')) {
+    if (!S.additional_features.length || confirm('Also replace the technical feature points with the template list?')) {
       S.additional_features = t.features.slice();
       featuresEl.value = S.additional_features.join('\n');
     }
-    renderTeam(); renderScope(); markDirty(); refresh();
+    renderTeam(); renderScope(); markDirty(); refresh(true);
     toast('Loaded the ' + label + ' template. Adjust hours, rates and developer names.');
+  });
+
+  // ── Billing & invoices ──────────────────────────────────────────────────
+  function invActions(inv) {
+    if (!CAN_INVOICE) return '';
+    let h = '';
+    if (inv.status === 'UNPAID') h += '<button type="button" class="btn btn-sm btn-accent" data-inv="' + inv.id + '" data-to="PAID">Mark paid</button>';
+    if (inv.status === 'PAID') h += '<button type="button" class="btn btn-sm btn-ghost" data-inv="' + inv.id + '" data-to="UNPAID">Mark unpaid</button>';
+    if (inv.status !== 'CANCELLED') h += '<button type="button" class="btn btn-sm btn-ghost btn-danger" data-inv="' + inv.id + '" data-to="CANCELLED">Cancel</button>';
+    if (inv.status === 'CANCELLED' && CAN_DELETE) h += '<button type="button" class="btn btn-sm btn-ghost btn-danger" data-inv="' + inv.id + '" data-to="DELETE">Delete</button>';
+    return h;
+  }
+  function renderBilling() {
+    const body = $('billing-body');
+    if (!BILLING) {
+      body.innerHTML = '<p class="hint">Save the estimate first. Then you can raise an invoice for each payment stage here.</p>';
+      return;
+    }
+    if (isFree() || BILLING.free) {
+      body.innerHTML = '<div class="banner free" style="margin:0"><b>Free change request: not invoiced.</b> Change the billing to Chargeable in section 1 if this work should be billed.</div>';
+      return;
+    }
+    const b = BILLING;
+    let h = '<div class="bill-kpis">'
+      + '<div><span>Quotation total</span><b>' + inr(b.grand_total) + '</b></div>'
+      + '<div><span>Invoiced</span><b>' + inr(b.invoiced) + '</b></div>'
+      + '<div><span>Received</span><b style="color:var(--accent)">' + inr(b.paid) + '</b></div>'
+      + '<div><span>Outstanding</span><b style="color:' + (b.outstanding > 0 ? 'var(--warning)' : 'var(--text-main)') + '">' + inr(b.outstanding) + '</b></div>'
+      + '</div>';
+    if (dirty) h += '<div class="banner warn">You have unsaved changes. Save first: invoices use the saved quotation.</div>';
+    if (b.status === 'REJECTED') h += '<div class="banner warn">This quotation is marked as rejected, so it cannot be invoiced.</div>';
+    h += '<div class="sub-h">Payment stages</div><table class="bill-table"><thead><tr><th>Stage</th><th class="r">Share</th><th class="r">Amount</th><th>Invoice</th><th class="r"></th></tr></thead><tbody>';
+    if (b.stages.length) {
+      b.stages.forEach(st => {
+        const inv = st.invoice;
+        h += '<tr><td><b>' + esc(st.name) + '</b>' + (st.description ? '<div class="hint">' + esc(st.description) + '</div>' : '') + '</td>'
+          + '<td class="r">' + fmtNum(st.share) + '%</td><td class="r"><b>' + inr(st.amount) + '</b></td>'
+          + '<td>' + (inv ? '<a class="num-link" href="' + inv.print_url + '" target="_blank" rel="noopener">' + esc(inv.number) + '</a> <span class="badge st-' + inv.status + '">' + esc(inv.status_label) + '</span>' : '<span class="hint">Not invoiced</span>') + '</td>'
+          + '<td class="r">' + (!inv && CAN_INVOICE && b.status !== 'REJECTED' ? '<button type="button" class="btn btn-sm btn-accent" data-stage="' + st.index + '">Create invoice</button>' : '') + '</td></tr>';
+      });
+    } else {
+      h += '<tr><td colspan="5" class="hint">No payment stages. Add them in section 6, or invoice the full amount.</td></tr>';
+    }
+    h += '</tbody></table>';
+    if (b.remaining > 0.004 && CAN_INVOICE && b.status !== 'REJECTED' && (!b.stages.length || b.stages.every(s => s.invoice))) {
+      h += '<div class="row-tools"><span class="hint">' + inr(b.remaining) + ' of the quotation is not invoiced yet.</span><button type="button" class="btn btn-sm btn-secondary" data-stage="balance">Invoice ' + (b.invoiced ? 'remaining balance' : 'full amount') + '</button></div>';
+    }
+    h += '<div class="sub-h" style="margin-top:18px">Invoices</div>';
+    if (b.invoices.length) {
+      h += '<table class="bill-table"><thead><tr><th>Number</th><th>For</th><th>Date</th><th>Due</th><th class="r">Amount</th><th>Status</th><th class="r"></th></tr></thead><tbody>'
+        + b.invoices.map(inv => '<tr><td><a class="num-link" href="' + inv.print_url + '" target="_blank" rel="noopener">' + esc(inv.number) + '</a></td>'
+          + '<td>' + esc(inv.title) + '</td><td>' + fmtDate(inv.invoice_date) + '</td>'
+          + '<td>' + fmtDate(inv.due_date) + (inv.overdue ? ' <span class="overdue">Overdue</span>' : '') + '</td>'
+          + '<td class="r"><b>' + inr(inv.total) + '</b></td>'
+          + '<td><span class="badge st-' + inv.status + '"><span class="dot"></span>' + esc(inv.status_label) + '</span>' + (inv.paid_on ? '<div class="hint">' + fmtDate(inv.paid_on) + (inv.payment_ref ? ' · ' + esc(inv.payment_ref) : '') + '</div>' : '') + '</td>'
+          + '<td><div class="acts"><a class="btn btn-sm btn-secondary" href="' + inv.print_url + '" target="_blank" rel="noopener">Print</a>' + invActions(inv) + '</div></td></tr>').join('')
+        + '</tbody></table>';
+    } else {
+      h += '<p class="hint">No invoices yet.</p>';
+    }
+    body.innerHTML = h;
+  }
+  function postJSON(url, body) {
+    return fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrf }, body: JSON.stringify(body || {}) })
+      .then(r => r.json().catch(() => ({ success: false, error: 'Server error (' + r.status + ')' })));
+  }
+  $('billing-body').addEventListener('click', e => {
+    const stageBtn = e.target.closest('[data-stage]');
+    const invBtn = e.target.closest('[data-inv]');
+    if (stageBtn) {
+      if (dirty) { toast('Save your changes first: invoices use the saved quotation.', true); return; }
+      const key = stageBtn.dataset.stage;
+      const st = key === 'balance' ? null : BILLING.stages.find(s => String(s.index) === key);
+      const amount = st ? st.amount : BILLING.remaining;
+      let msg = 'Create an invoice for ' + (st ? st.name + ' (' + fmtNum(st.share) + '%)' : 'the ' + (BILLING.invoiced ? 'remaining balance' : 'full amount')) + ': ' + inr(amount) + '?';
+      if (S.status === 'DRAFT' || S.status === 'SENT') msg += '\n\nThe quotation will be marked as Accepted.';
+      if (!confirm(msg)) return;
+      stageBtn.disabled = true;
+      postJSON(BILLING.create_url, { stage: key === 'balance' ? 'balance' : parseInt(key, 10) }).then(res => {
+        if (!res.success) { stageBtn.disabled = false; toast(res.error || 'Could not create the invoice', true); return; }
+        BILLING = res.billing;
+        if (BILLING.status !== S.status) { S.status = BILLING.status; $('f-status').value = S.status; }
+        renderBilling();
+        toast(res.message);
+        window.open(res.invoice.print_url, '_blank');
+      });
+    } else if (invBtn) {
+      const inv = BILLING.invoices.find(i => String(i.id) === invBtn.dataset.inv);
+      const to = invBtn.dataset.to;
+      if (!inv) return;
+      if (to === 'DELETE') {
+        if (!confirm('Delete cancelled invoice ' + inv.number + '?')) return;
+        postJSON(inv.delete_url).then(res => {
+          if (!res.success) return toast(res.error || 'Delete failed', true);
+          BILLING = res.billing; renderBilling(); toast(res.message);
+        });
+        return;
+      }
+      const body = { status: to };
+      if (to === 'PAID') {
+        const ref = prompt('Mark ' + inv.number + ' as paid.\nPayment reference (UTR / transaction ID), optional:', '');
+        if (ref === null) return;
+        body.payment_ref = ref;
+      } else if (to === 'CANCELLED' && !confirm('Cancel invoice ' + inv.number + '? A cancelled invoice cannot be reopened.')) return;
+      postJSON(inv.status_url, body).then(res => {
+        if (!res.success) return toast(res.error || 'Update failed', true);
+        BILLING = res.billing; renderBilling(); toast(res.message);
+      });
+    }
   });
 
   // ── Save ────────────────────────────────────────────────────────────────
@@ -690,6 +1125,11 @@
       $('f-client_name').focus();
       return;
     }
+    if (isCR() && !S.change_request_id) {
+      toast('Choose the change request this quotation is for', true);
+      $('f-change_request_id').focus();
+      return;
+    }
     // Open the tab now (inside the click) so pop-up blockers allow it.
     const win = open ? window.open('about:blank', '_blank') : null;
     saving = true;
@@ -704,10 +1144,14 @@
         if (!res.success) { if (win) win.close(); toast(res.error || 'Save failed', true); return; }
         dirty = false;
         S.id = res.id;
+        S.quote_ref = res.quote_ref;
+        $('f-quote_ref').value = res.quote_ref;
         $('ref-tag').textContent = res.ref;
-        document.title = res.ref + ' — Project Estimator';
+        document.title = res.ref + ' — Quotation & Estimation';
         const st = $('saved-state'); st.textContent = 'Saved'; st.classList.remove('dirty');
         if (window.location.pathname !== res.edit_url) history.replaceState(null, '', res.edit_url);
+        BILLING = res.billing;
+        renderBilling();
         if (win) win.location.href = open === 'cost' ? res.cost_sheet_url : res.quotation_url;
         toast(res.message);
       })
@@ -723,7 +1167,10 @@
   });
   window.addEventListener('beforeunload', e => { if (dirty) { e.preventDefault(); e.returnValue = ''; } });
 
-  renderTeam(); renderOther(); renderScope(); renderTerms(); refresh();
+  const backTab = isCR() ? 'cr' : 'project';
+  $('back-link').href += '?tab=' + backTab;
+  renderKind(); renderTeam(); renderOther(); renderScope(); renderStages(); renderTerms(); refresh(true); renderBilling();
+  if (!S.id && S.change_request_id) markDirty();
 })();
 </script>
 </body>

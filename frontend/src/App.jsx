@@ -1,21 +1,34 @@
 import { useEffect, useState } from "react";
 import axios from "axios";
 import "./App.css";
+import logoLight from "./assets/tresvance-logo-light.png";
 
 // Public Projects page: every visible project with its environment links,
 // version and remarks. Read-only; data comes from GET /api/home/.
+// Dark theme, same palette as the admin (home/static/home/admin_theme.css).
 
-// -- Brand Logo --
-function TresvanceLogo({ size = 22, light = false }) {
-  const textColor = light ? "#0f172a" : "#fff";
-  const vColor = light ? "#0284c7" : "#29ABE2";
-  return (
-    <svg width={size * 4.5} height={size} viewBox="0 0 180 40" fill="none" style={{ cursor: "pointer" }}>
-      <text x="0" y="30" fontFamily="'Helvetica Neue',Arial,sans-serif" fontSize="30" fontWeight="300" fill={textColor}>tres</text>
-      <text x="62" y="30" fontFamily="'Helvetica Neue',Arial,sans-serif" fontSize="30" fontWeight="700" fill={vColor}>v</text>
-      <text x="80" y="30" fontFamily="'Helvetica Neue',Arial,sans-serif" fontSize="30" fontWeight="300" fill={textColor}>ance</text>
-    </svg>
-  );
+const C = {
+  page: "#0b0e14",
+  surface: "#0d1117",
+  surfaceAlt: "#10151c",
+  surfaceHover: "#161b22",
+  head: "#11161d",
+  border: "#21262d",
+  borderStrong: "#30363d",
+  text: "#e6edf3",
+  strong: "#f0f6fc",
+  muted: "#8b949e",
+  faint: "#6e7681",
+  link: "#58a6ff",
+  linkHover: "#79c0ff",
+  accent: "#1ABCF8",
+  button: "#1f6fb2",
+  buttonHover: "#2a7fc6",
+};
+
+// -- Brand Logo (the logo printed on Tresvance quotations, light version) --
+function TresvanceLogo({ size = 22 }) {
+  return <img src={logoLight} alt="Tresvance" style={{ height: size, width: "auto", display: "block" }} />;
 }
 
 const getEnvBadgeInfo = (env = "", title = "") => {
@@ -24,49 +37,49 @@ const getEnvBadgeInfo = (env = "", title = "") => {
 
   if (e === "prod" || t.includes("prod") || t.includes("live")) {
     return {
-      bg: "#f0fdfa",
-      border: "#99f6e4",
-      text: "#0f766e",
-      dot: "#0d9488",
+      bg: "rgba(45,212,191,0.10)",
+      border: "rgba(45,212,191,0.35)",
+      text: "#5eead4",
+      dot: "#2dd4bf",
       icon: "",
       label: "Live / Production"
     };
   }
   if (e === "test" || t.includes("test") || t.includes("qa")) {
     return {
-      bg: "#fffbeb",
-      border: "#fde68a",
-      text: "#b45309",
-      dot: "#d97706",
+      bg: "rgba(251,191,36,0.10)",
+      border: "rgba(251,191,36,0.35)",
+      text: "#fcd34d",
+      dot: "#f59e0b",
       icon: "",
       label: "Test Server"
     };
   }
   if (e === "dev" || t.includes("dev") || t.includes("local")) {
     return {
-      bg: "#f0f9ff",
-      border: "#bae6fd",
-      text: "#0369a1",
-      dot: "#0284c7",
+      bg: "rgba(56,189,248,0.10)",
+      border: "rgba(56,189,248,0.35)",
+      text: "#7dd3fc",
+      dot: "#38bdf8",
       icon: "",
       label: "Development"
     };
   }
   if (e === "staging" || t.includes("staging")) {
     return {
-      bg: "#f5f3ff",
-      border: "#ddd6fe",
-      text: "#6d28d9",
-      dot: "#7c3aed",
+      bg: "rgba(167,139,250,0.12)",
+      border: "rgba(167,139,250,0.35)",
+      text: "#c4b5fd",
+      dot: "#a78bfa",
       icon: "",
       label: "Staging"
     };
   }
   return {
-    bg: "#f8fafc",
-    border: "#cbd5e1",
-    text: "#475569",
-    dot: "#64748b",
+    bg: C.surfaceHover,
+    border: C.borderStrong,
+    text: C.muted,
+    dot: C.faint,
     icon: "",
     label: "Link"
   };
@@ -81,7 +94,7 @@ const getShortLabel = (title = "", env = "") => {
   if (lower.includes("test") || lower.includes("qa") || e === "test") return "Test";
   if (lower.includes("dev") || lower.includes("local") || e === "dev") return "Dev";
   if (lower.includes("staging") || e === "staging") return "Stage";
-  if (t.length > 9) return t.substring(0, 8) + "m…";
+  if (t.length > 9) return t.substring(0, 8) + "…";
   return t || "Link";
 };
 
@@ -154,13 +167,13 @@ export default function App() {
   });
 
   return (
-    <div style={{ minHeight: "100vh", background: "#f8fafc", fontFamily: "'DM Sans', sans-serif" }}>
+    <div style={{ minHeight: "100vh", background: C.page, fontFamily: "'DM Sans', sans-serif" }}>
 
       {/* Global Offline Mode Status Banner */}
       {!isOnline && (
         <div style={{
-          background: "#1e293b",
-          color: "#f8fafc",
+          background: "#3b2a06",
+          color: "#fcd34d",
           fontSize: 12,
           padding: "7px 16px",
           textAlign: "center",
@@ -169,7 +182,7 @@ export default function App() {
           alignItems: "center",
           justifyContent: "center",
           gap: 8,
-          borderBottom: "1px solid #334155",
+          borderBottom: "1px solid #6b4e0f",
           position: "sticky",
           top: 0,
           zIndex: 2000
@@ -180,25 +193,25 @@ export default function App() {
       )}
 
       {/* ── Projects list ── */}
-      <div style={{ minHeight: "100vh", background: "#f1f5f9", color: "#0f172a" }}>
-        <header style={{ background: "#ffffff", position: "sticky", top: 0, zIndex: 100, borderBottom: "1px solid #cbd5e1", boxShadow: "0 1px 3px rgba(15,23,42,0.04)" }}>
+      <div style={{ minHeight: "100vh", background: C.page, color: C.text }}>
+        <header style={{ background: C.surface, position: "sticky", top: 0, zIndex: 100, borderBottom: `1px solid ${C.border}`, boxShadow: "0 1px 0 rgba(0,0,0,0.4)" }}>
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "0 36px", height: 58 }}>
             <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
-              <TresvanceLogo size={22} light={true} />
-              <div style={{ width: 1, height: 20, background: "#cbd5e1" }} />
-              <span style={{ fontSize: 10, textTransform: "uppercase", letterSpacing: 2, color: "#64748b", fontWeight: 600 }}>Softwares</span>
+              <TresvanceLogo size={22} />
+              <div style={{ width: 1, height: 20, background: C.borderStrong }} />
+              <span style={{ fontSize: 10, textTransform: "uppercase", letterSpacing: 2, color: C.muted, fontWeight: 600 }}>Softwares</span>
             </div>
 
             <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
               {deferredPrompt && !isStandalone && (
                 <button onClick={handleInstallPwa}
                   style={{
-                    background: "#f1f5f9", color: "#0f172a", border: "1px solid #cbd5e1",
+                    background: C.surfaceHover, color: C.text, border: `1px solid ${C.borderStrong}`,
                     padding: "7px 14px", borderRadius: 6, fontSize: 12, fontWeight: 700, cursor: "pointer", transition: "all .15s",
                     display: "flex", alignItems: "center", gap: 6
                   }}
-                  onMouseEnter={e => e.currentTarget.style.background = "#e2e8f0"}
-                  onMouseLeave={e => e.currentTarget.style.background = "#f1f5f9"}
+                  onMouseEnter={e => e.currentTarget.style.background = C.borderStrong}
+                  onMouseLeave={e => e.currentTarget.style.background = C.surfaceHover}
                   title="Install Progressive Web App">
                   <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
                     <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
@@ -211,12 +224,12 @@ export default function App() {
 
               <a href="/admin/"
                 style={{
-                  background: "#1e293b", color: "#ffffff", border: "1px solid #1e293b",
+                  background: C.button, color: "#ffffff", border: `1px solid ${C.button}`,
                   padding: "8px 16px", borderRadius: 6, fontSize: 12, fontWeight: 700, cursor: "pointer", transition: "all .15s",
-                  boxShadow: "0 1px 3px rgba(15,23,42,0.12)", textDecoration: "none", display: "inline-flex", alignItems: "center"
+                  boxShadow: "0 1px 3px rgba(0,0,0,0.3)", textDecoration: "none", display: "inline-flex", alignItems: "center"
                 }}
-                onMouseEnter={e => e.currentTarget.style.background = "#0f172a"}
-                onMouseLeave={e => e.currentTarget.style.background = "#1e293b"}>
+                onMouseEnter={e => e.currentTarget.style.background = C.buttonHover}
+                onMouseLeave={e => e.currentTarget.style.background = C.button}>
                 Admin Login
               </a>
             </div>
@@ -226,13 +239,13 @@ export default function App() {
         <div style={{ maxWidth: 1100, margin: "0 auto", padding: "32px 24px 60px" }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", marginBottom: 24 }}>
             <div>
-              <h1 style={{ fontSize: 26, fontWeight: 700, color: "#0f172a", margin: 0 }}>Projects</h1>
-              <p style={{ fontSize: 13, color: "#475569", marginTop: 4 }}>All active projects at Tresvance Softwares</p>
+              <h1 style={{ fontSize: 26, fontWeight: 700, color: C.strong, margin: 0 }}>Projects</h1>
+              <p style={{ fontSize: 13, color: C.muted, marginTop: 4 }}>All active projects at Tresvance Softwares</p>
             </div>
             <input
               type="text" placeholder="Search projects..."
               value={search} onChange={(e) => setSearch(e.target.value)}
-              style={{ border: "1px solid #cbd5e1", borderRadius: 7, padding: "9px 14px", fontSize: 13, width: 220, background: "#ffffff", color: "#0f172a", outline: "none", boxShadow: "0 1px 2px rgba(15,23,42,0.03)" }}
+              style={{ border: `1px solid ${C.borderStrong}`, borderRadius: 7, padding: "9px 14px", fontSize: 13, width: 220, background: C.surface, color: C.text, outline: "none" }}
             />
           </div>
 
@@ -241,10 +254,10 @@ export default function App() {
           ) : filteredProjects.length === 0 ? (
             <div style={emptyBox}>No projects found</div>
           ) : (
-            <div style={{ background: "#ffffff", border: "1px solid #cbd5e1", borderRadius: 10, overflow: "hidden", boxShadow: "0 1px 4px rgba(15,23,42,0.05)" }}>
-              <div style={{ display: "grid", gridTemplateColumns: "1.2fr 3.2fr 65px 1.6fr", background: "#f8fafc", borderBottom: "1px solid #cbd5e1" }}>
+            <div style={{ background: C.surface, border: `1px solid ${C.border}`, borderRadius: 10, overflow: "hidden", boxShadow: "0 1px 4px rgba(0,0,0,0.35)" }}>
+              <div style={{ display: "grid", gridTemplateColumns: "1.2fr 3.2fr 65px 1.6fr", background: C.head, borderBottom: `1px solid ${C.border}` }}>
                 {["Project Name", "Environments & Links", "Version", "Remarks"].map((h) => (
-                  <div key={h} style={{ padding: "12px 18px", fontSize: 10, fontWeight: 700, textTransform: "uppercase", letterSpacing: 1.2, color: "#64748b" }}>{h}</div>
+                  <div key={h} style={{ padding: "12px 18px", fontSize: 10, fontWeight: 700, textTransform: "uppercase", letterSpacing: 1.2, color: C.muted }}>{h}</div>
                 ))}
               </div>
 
@@ -255,18 +268,18 @@ export default function App() {
 
                 return (
                   <div key={project.id}
-                    style={{ display: "grid", gridTemplateColumns: "1.2fr 3.2fr 65px 1.6fr", borderBottom: "1px solid #e2e8f0", background: i % 2 === 0 ? "#ffffff" : "#f8fafc", transition: "background .15s" }}
-                    onMouseEnter={e => e.currentTarget.style.background = "#f1f5f9"}
-                    onMouseLeave={e => e.currentTarget.style.background = i % 2 === 0 ? "#ffffff" : "#f8fafc"}>
+                    style={{ display: "grid", gridTemplateColumns: "1.2fr 3.2fr 65px 1.6fr", borderBottom: `1px solid ${C.border}`, background: i % 2 === 0 ? C.surface : C.surfaceAlt, transition: "background .15s" }}
+                    onMouseEnter={e => e.currentTarget.style.background = C.surfaceHover}
+                    onMouseLeave={e => e.currentTarget.style.background = i % 2 === 0 ? C.surface : C.surfaceAlt}>
 
                     <div style={{ padding: "14px 18px", display: "flex", alignItems: "center", gap: 10 }}>
-                      <div style={{ width: 8, height: 8, borderRadius: "50%", background: "#334155", flexShrink: 0 }} />
-                      <span style={{ fontSize: 14, fontWeight: 600, color: "#0f172a" }}>{project.name}</span>
+                      <div style={{ width: 8, height: 8, borderRadius: "50%", background: C.accent, flexShrink: 0 }} />
+                      <span style={{ fontSize: 14, fontWeight: 600, color: C.strong }}>{project.name}</span>
                     </div>
 
                     <div style={{ padding: "12px 18px", display: "flex", flexDirection: "column", justifyContent: "center", gap: 7, minWidth: 0 }}>
                       {rawLinks.length === 0 ? (
-                        <span style={{ color: "#94a3b8", fontSize: 13 }}>—</span>
+                        <span style={{ color: C.faint, fontSize: 13 }}>—</span>
                       ) : (
                         rawLinks.map((link, lIdx) => {
                           const b = getEnvBadgeInfo(link.env, link.title);
@@ -304,7 +317,7 @@ export default function App() {
                                 title={link.url}
                                 style={{
                                   fontSize: 12,
-                                  color: "#0369a1",
+                                  color: C.link,
                                   textDecoration: "none",
                                   overflow: "hidden",
                                   textOverflow: "ellipsis",
@@ -318,11 +331,11 @@ export default function App() {
                                   flexShrink: 1
                                 }}
                                 onMouseEnter={e => {
-                                  e.currentTarget.style.color = "#075985";
+                                  e.currentTarget.style.color = C.linkHover;
                                   e.currentTarget.style.textDecoration = "underline";
                                 }}
                                 onMouseLeave={e => {
-                                  e.currentTarget.style.color = "#0369a1";
+                                  e.currentTarget.style.color = C.link;
                                   e.currentTarget.style.textDecoration = "none";
                                 }}>
                                 <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
@@ -339,9 +352,9 @@ export default function App() {
                               {linkNote ? (
                                 <span style={{
                                   fontSize: 11,
-                                  color: "#475569",
-                                  background: "#f1f5f9",
-                                  border: "1px solid #cbd5e1",
+                                  color: C.muted,
+                                  background: C.surfaceHover,
+                                  border: `1px solid ${C.borderStrong}`,
                                   padding: "1px 8px",
                                   borderRadius: 4,
                                   whiteSpace: "nowrap",
@@ -363,11 +376,11 @@ export default function App() {
                     </div>
 
                     <div style={{ padding: "14px 10px", display: "flex", alignItems: "center" }}>
-                      <span style={{ fontSize: 11, color: "#475569", background: "#f1f5f9", border: "1px solid #cbd5e1", borderRadius: 4, padding: "2px 7px", fontWeight: 600 }}>v{project.version}</span>
+                      <span style={{ fontSize: 11, color: C.muted, background: C.surfaceHover, border: `1px solid ${C.borderStrong}`, borderRadius: 4, padding: "2px 7px", fontWeight: 600 }}>{project.version ? `v${project.version}` : "—"}</span>
                     </div>
 
                     <div style={{ padding: "14px 18px", display: "flex", alignItems: "flex-start" }}>
-                      <span style={{ fontSize: 13, color: "#475569", lineHeight: 1.5, wordBreak: "break-word" }}>
+                      <span style={{ fontSize: 13, color: C.muted, lineHeight: 1.5, wordBreak: "break-word" }}>
                         {(() => {
                           const remText = project.remarks || "";
                           const cleanText = remText.replace(/\r?\n/g, " ");
@@ -376,13 +389,13 @@ export default function App() {
                               <span>
                                 {cleanText.substring(0, 50)}...{" "}
                                 <button onClick={() => setRemarksModalText(project.remarks)}
-                                  style={{ background: "none", border: "none", color: "#0369a1", padding: 0, fontSize: 12, fontWeight: 700, cursor: "pointer", textDecoration: "underline" }}>
+                                  style={{ background: "none", border: "none", color: C.link, padding: 0, fontSize: 12, fontWeight: 700, cursor: "pointer", textDecoration: "underline" }}>
                                   Read More
                                 </button>
                               </span>
                             );
                           }
-                          return cleanText || <span style={{ color: "#94a3b8" }}>—</span>;
+                          return cleanText || <span style={{ color: C.faint }}>—</span>;
                         })()}
                       </span>
                     </div>
@@ -390,7 +403,7 @@ export default function App() {
                 );
               })}
 
-              <div style={{ padding: "10px 18px", background: "#f8fafc", borderTop: "1px solid #cbd5e1", fontSize: 12, color: "#64748b" }}>
+              <div style={{ padding: "10px 18px", background: C.head, borderTop: `1px solid ${C.border}`, fontSize: 12, color: C.muted }}>
                 {filteredProjects.length} project{filteredProjects.length !== 1 ? "s" : ""}
               </div>
             </div>
@@ -402,27 +415,27 @@ export default function App() {
       {remarksModalText && (
         <div style={{
           position: "fixed", top: 0, left: 0, width: "100%", height: "100%",
-          backgroundColor: "rgba(11, 18, 36, 0.75)", backdropFilter: "blur(6px)",
+          backgroundColor: "rgba(1, 4, 9, 0.8)", backdropFilter: "blur(6px)",
           display: "flex", alignItems: "center", justifyContent: "center", zIndex: 2000
         }}>
           <div style={{
-            background: "#fff", borderRadius: 12, width: "100%", maxWidth: 500,
-            padding: 24, boxShadow: "0 20px 25px -5px rgba(0,0,0,0.1)",
-            border: "1px solid #e2e8f0", display: "flex", flexDirection: "column", gap: 16
+            background: C.surface, borderRadius: 12, width: "100%", maxWidth: 500,
+            padding: 24, boxShadow: "0 20px 40px rgba(0,0,0,0.6)",
+            border: `1px solid ${C.borderStrong}`, display: "flex", flexDirection: "column", gap: 16
           }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", borderBottom: "1px solid #f1f5f9", paddingBottom: 12 }}>
-              <h3 style={{ fontSize: 16, fontWeight: 800, color: "#0f172a", margin: 0 }}>Project Remarks / Metadata</h3>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", borderBottom: `1px solid ${C.border}`, paddingBottom: 12 }}>
+              <h3 style={{ fontSize: 16, fontWeight: 800, color: C.strong, margin: 0 }}>Project Remarks / Metadata</h3>
               <button onClick={() => setRemarksModalText(null)}
-                style={{ background: "none", border: "none", fontSize: 18, color: "#94a3b8", cursor: "pointer", fontWeight: 700 }}>
+                style={{ background: "none", border: "none", fontSize: 18, color: C.muted, cursor: "pointer", fontWeight: 700 }}>
                 ×
               </button>
             </div>
-            <div style={{ fontSize: 13, color: "#475569", lineHeight: 1.6, whiteSpace: "pre-line", maxHeight: 300, overflowY: "auto", padding: "4px 0" }}>
+            <div style={{ fontSize: 13, color: C.text, lineHeight: 1.6, whiteSpace: "pre-line", maxHeight: 300, overflowY: "auto", padding: "4px 0" }}>
               {remarksModalText}
             </div>
-            <div style={{ display: "flex", justifyContent: "flex-end", borderTop: "1px solid #f1f5f9", paddingTop: 12 }}>
+            <div style={{ display: "flex", justifyContent: "flex-end", borderTop: `1px solid ${C.border}`, paddingTop: 12 }}>
               <button onClick={() => setRemarksModalText(null)}
-                style={{ background: "#00a2e8", border: "none", borderRadius: 6, padding: "8px 16px", color: "#fff", fontSize: 12, fontWeight: 700, cursor: "pointer" }}>
+                style={{ background: C.button, border: "none", borderRadius: 6, padding: "8px 16px", color: "#fff", fontSize: 12, fontWeight: 700, cursor: "pointer" }}>
                 Close Details
               </button>
             </div>
@@ -434,4 +447,4 @@ export default function App() {
 }
 
 // -- Styles --
-const emptyBox = { background: "#fff", border: "1px solid #e2eaf0", borderRadius: 10, padding: 48, textAlign: "center", color: "#94a3b8", fontSize: 14 };
+const emptyBox = { background: C.surface, border: `1px solid ${C.border}`, borderRadius: 10, padding: 48, textAlign: "center", color: C.muted, fontSize: 14 };

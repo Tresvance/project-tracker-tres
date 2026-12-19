@@ -1,5 +1,13 @@
+import re
 from django.db import models
 from datetime import date as dt
+
+_POINT_MARKER = re.compile(r"^\s*(?:\d+[.)]|[•\-*>])\s+")
+
+
+def _strip_point_marker(text):
+    """'1. Add WhatsApp button' -> 'Add WhatsApp button'."""
+    return _POINT_MARKER.sub("", text, count=1).strip()
 
 
 
@@ -318,6 +326,10 @@ class ChangeRequest(models.Model):
         ("High", "High"),
         ("Critical", "Critical"),
     ]
+    BILLING_CHOICES = [
+        ("CHARGEABLE", "Chargeable"),
+        ("FREE", "Free of charge"),
+    ]
 
     project = models.ForeignKey(Project, on_delete=models.CASCADE, related_name="change_requests")
     title = models.CharField(max_length=250, blank=True, help_text="Optional summary title")
@@ -337,21 +349,56 @@ class ChangeRequest(models.Model):
     
     client_approved_by = models.CharField(max_length=150, blank=True, help_text="Name of person approving from client side")
     client_approval_date = models.DateField(null=True, blank=True, help_text="Date approved by client")
-    
+
+    billing_type = models.CharField(
+        max_length=12, choices=BILLING_CHOICES, default="CHARGEABLE",
+        help_text="Chargeable changes are costed and invoiced. Free changes are never invoiced.",
+    )
+    billing_note = models.CharField(
+        max_length=255, blank=True,
+        help_text='Optional, printed on the client report, e.g. "Covered under the free support period".',
+    )
+
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
     def save(self, *args, **kwargs):
         if not self.title and self.description:
             first_line = self.description.strip().split('\n')[0]
-            self.title = first_line[:100]
+            self.title = _strip_point_marker(first_line)[:100]
         elif not self.title:
             self.title = "Client Change Request"
+        old_billing = None
+        if self.pk:
+            old_billing = ChangeRequest.objects.filter(pk=self.pk).values_list("billing_type", flat=True).first()
         super().save(*args, **kwargs)
+        if old_billing is not None and old_billing != self.billing_type:
+            # A free change request is priced at zero: refresh the saved totals of its quotations.
+            for q in self.quotations.all():
+                q.save()
+
+    def clean(self):
+        from django.core.exceptions import ValidationError
+        if self.pk and self.billing_type == "FREE" and Invoice.objects.filter(
+                quotation__change_request=self).exclude(status="CANCELLED").exists():
+            raise ValidationError({"billing_type": "This change request already has invoices. "
+                                                   "Cancel them before making it free of charge."})
+
+    @property
+    def ref(self):
+        return f"TRES-CR-{self.pk:04d}" if self.pk else "TRES-CR-NEW"
+
+    @property
+    def is_free(self):
+        return self.billing_type == "FREE"
+
+    @property
+    def display_title(self):
+        """The title without a leading list marker ("1. ", "- "), as printed on reports."""
+        return _strip_point_marker(self.title or "") or "Client Change Request"
 
     def __str__(self):
-        ref_code = f"TRES-CR-{self.pk:04d}" if self.pk else "TRES-CR-NEW"
-        return f"{ref_code} — {self.client_name}"
+        return f"{self.ref} — {self.client_name}"
 
     class Meta:
         ordering = ["-request_date", "-created_at"]
@@ -382,7 +429,6 @@ def sync_project_links_field(sender, instance, **kwargs):
 # ── Project Estimator & Quotation ──────────────────────────────────────────────
 def _default_quote_terms():
     return [
-        {"heading": "Payment Terms", "content": "50% advance upon confirmation. 50% before final deployment."},
         {"heading": "Project Timeline", "content": "6 – 8 working weeks from date of advance payment."},
         {"heading": "Domain", "content": "Not included in this quote. Client to provide their own domain."},
         {"heading": "Content", "content": "Client to provide required brand assets and must verify it."},
@@ -396,6 +442,23 @@ def _default_additional_features():
         "SSL secured website (HTTPS)",
         "SEO optimized page & URL structure",
         "Fully mobile-responsive design (all breakpoints)",
+    ]
+
+
+def _default_client_responsibilities():
+    return [
+        "Provide company content, logo and brand details for the project.",
+        "Provide the domain name and hosting / server access details needed for deployment.",
+        "Review each milestone and share consolidated feedback within 3 working days.",
+        "Ensure timely renewal of the domain and hosting plan to maintain uninterrupted service.",
+    ]
+
+
+def _default_payment_stages():
+    return [
+        {"name": "Advance", "description": "payable on acceptance of this quotation, before work begins", "share": 50},
+        {"name": "Balance", "description": "payable on completion of the project, before final deployment / go-live",
+         "share": 50},
     ]
 
 
@@ -416,9 +479,19 @@ class Quotation(models.Model):
         ("REJECTED", "Rejected"),
     ]
     ROUND_CHOICES = [(0, "No rounding"), (100, "Nearest ₹100"), (500, "Nearest ₹500"), (1000, "Nearest ₹1,000"), (5000, "Nearest ₹5,000")]
+    KIND_CHOICES = [
+        ("PROJECT", "Project quotation"),
+        ("CHANGE_REQUEST", "Change request quotation"),
+    ]
+
+    kind = models.CharField(max_length=20, choices=KIND_CHOICES, default="PROJECT")
+    change_request = models.ForeignKey(
+        "ChangeRequest", on_delete=models.SET_NULL, null=True, blank=True, related_name="quotations",
+        help_text="The change request this quotation costs",
+    )
 
     # Client & project
-    quote_ref = models.CharField(max_length=60, blank=True, help_text="Leave blank to auto-generate (TRES-QT-0001)")
+    quote_ref = models.CharField(max_length=60, blank=True, help_text="Leave blank to auto-generate (TRES0057, TRES0058, ...)")
     client_name = models.CharField(max_length=200)
     client_contact = models.CharField(max_length=150, blank=True, help_text="Contact person")
     client_email = models.CharField(max_length=150, blank=True)
@@ -452,6 +525,25 @@ class Quotation(models.Model):
     additional_features = models.JSONField(default=_default_additional_features, blank=True)
     terms = models.JSONField(default=_default_quote_terms, blank=True)
     amc_line = models.CharField(max_length=255, blank=True)
+    document_title = models.CharField(
+        max_length=200, blank=True,
+        help_text='Main heading, e.g. "WEBSITE DESIGN & DEVELOPMENT". Leave blank to use the project type.',
+    )
+    service_type = models.CharField(max_length=150, blank=True, help_text="Leave blank to use the project type")
+    technical_features = models.TextField(blank=True, help_text="Paragraph printed under Technical Features")
+    client_responsibilities = models.JSONField(default=_default_client_responsibilities, blank=True)
+    summary_single = models.BooleanField(
+        default=False, help_text="Show the commercial summary as one line instead of one line per module",
+    )
+    summary_title = models.CharField(max_length=200, blank=True)
+    summary_description = models.TextField(blank=True)
+    price_notes = models.JSONField(
+        default=dict, blank=True, help_text="{line name: description} printed under each commercial summary line",
+    )
+    commercial_note = models.CharField(max_length=500, blank=True, help_text="Note printed under the total")
+    payment_stages = models.JSONField(default=_default_payment_stages, blank=True, help_text="[{name, description, share}]")
+    payment_note = models.CharField(max_length=500, blank=True, help_text="Leave blank for the standard advance note")
+    closing_note = models.CharField(max_length=500, blank=True, help_text="Leave blank for the standard closing lines")
 
     # Cached totals (recomputed on every save, used by the list screen)
     total_hours = models.DecimalField(max_digits=12, decimal_places=2, default=0)
@@ -476,7 +568,28 @@ class Quotation(models.Model):
     def ref(self):
         if self.quote_ref:
             return self.quote_ref
-        return f"TRES-QT-{self.pk:04d}" if self.pk else "TRES-QT-NEW"
+        return f"TRES-QT-{self.pk:04d}" if self.pk else "New"
+
+    @classmethod
+    def next_quote_ref(cls):
+        import re
+        from .branding import QUOTE_FIRST_NUMBER, QUOTE_PREFIX
+        pattern = re.compile(r"^%s(\d+)$" % re.escape(QUOTE_PREFIX))
+        last = QUOTE_FIRST_NUMBER - 1
+        for ref in cls.objects.filter(quote_ref__startswith=QUOTE_PREFIX).values_list("quote_ref", flat=True):
+            m = pattern.match(ref)
+            if m:
+                last = max(last, int(m.group(1)))
+        return f"{QUOTE_PREFIX}{last + 1:04d}"
+
+    @property
+    def is_change_request(self):
+        return self.kind == "CHANGE_REQUEST"
+
+    @property
+    def is_free(self):
+        """A free change request is costed internally but priced at zero and never invoiced."""
+        return self.is_change_request and self.change_request_id is not None and self.change_request.is_free
 
     @property
     def project_type_label(self):
@@ -489,10 +602,13 @@ class Quotation(models.Model):
         return compute_quotation(
             self.team_lines, self.other_costs, self.contingency_pct, self.profit_pct,
             self.discount_amount, self.gst_pct, self.round_to,
+            free=self.is_free, payment_stages=self.payment_stages,
         )
 
     def save(self, *args, **kwargs):
         from decimal import Decimal
+        if not self.quote_ref:
+            self.quote_ref = Quotation.next_quote_ref()
         c = self.calculate()
         self.total_hours = Decimal(str(c["total_hours"]))
         self.dev_cost = Decimal(str(c["dev_cost"]))
@@ -502,4 +618,61 @@ class Quotation(models.Model):
         # A discount close to the full price can make the % huge; keep it in the column.
         self.margin_on_price = Decimal(str(max(-999999.0, min(999999.0, c["margin_on_price"]))))
         super().save(*args, **kwargs)
+
+
+class Invoice(models.Model):
+    """An invoice raised against a quotation: one per payment stage, or for the balance."""
+    STATUS_CHOICES = [
+        ("UNPAID", "Unpaid"),
+        ("PAID", "Paid"),
+        ("CANCELLED", "Cancelled"),
+    ]
+
+    number = models.CharField(max_length=30, unique=True)
+    quotation = models.ForeignKey(Quotation, on_delete=models.PROTECT, related_name="invoices")
+    stage_index = models.IntegerField(null=True, blank=True, help_text="Payment stage billed (blank = balance)")
+    title = models.CharField(max_length=200)
+    invoice_date = models.DateField(default=dt.today)
+    due_date = models.DateField(null=True, blank=True)
+
+    # Client details are copied so the invoice never changes when the quotation is edited.
+    client_name = models.CharField(max_length=200)
+    client_contact = models.CharField(max_length=150, blank=True)
+    client_email = models.CharField(max_length=150, blank=True)
+    client_phone = models.CharField(max_length=40, blank=True)
+    client_address = models.TextField(blank=True)
+
+    lines = models.JSONField(default=list, blank=True, help_text="[{description, detail, amount}]")
+    subtotal = models.DecimalField(max_digits=18, decimal_places=2, default=0)
+    gst_pct = models.DecimalField(max_digits=5, decimal_places=2, default=0)
+    gst_amount = models.DecimalField(max_digits=18, decimal_places=2, default=0)
+    total = models.DecimalField(max_digits=18, decimal_places=2, default=0)
+
+    status = models.CharField(max_length=12, choices=STATUS_CHOICES, default="UNPAID")
+    paid_on = models.DateField(null=True, blank=True)
+    payment_ref = models.CharField(max_length=120, blank=True, help_text="UTR / transaction reference")
+    notes = models.TextField(blank=True)
+
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-invoice_date", "-id"]
+        verbose_name = "Invoice"
+        verbose_name_plural = "Invoices"
+
+    def __str__(self):
+        return f"{self.number} — {self.client_name}"
+
+    @classmethod
+    def next_number(cls):
+        import re
+        from .branding import INVOICE_PREFIX
+        pattern = re.compile(r"^%s(\d+)$" % re.escape(INVOICE_PREFIX))
+        last = 0
+        for number in cls.objects.filter(number__startswith=INVOICE_PREFIX).values_list("number", flat=True):
+            m = pattern.match(number)
+            if m:
+                last = max(last, int(m.group(1)))
+        return f"{INVOICE_PREFIX}{last + 1:04d}"
 

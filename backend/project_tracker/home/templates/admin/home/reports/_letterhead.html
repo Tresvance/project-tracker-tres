@@ -1,0 +1,8 @@
+<header class="lh">
+  <div class="lh-addr">
+    <div class="name">{{ co.name }}</div>
+    {% for line in co.address_lines %}<div>{{ line }}</div>{% endfor %}
+    <div class="mail">{{ co.email }}</div>
+  </div>
+  <img class="lh-logo" src="{{ logo_url }}" alt="{{ co.short_name }}">
+</header>

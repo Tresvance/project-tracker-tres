@@ -1,0 +1,23 @@
+{% extends "admin/base.html" %}
+{% load static %}
+
+{% block title %}{% if subtitle %}{{ subtitle }} | {% endif %}{{ title }} | {{ site_title|default:_('Django site admin') }}{% endblock %}
+
+{% block dark-mode-vars %}
+  {# The admin is always dark: no light theme and no theme switcher (theme.js is not loaded). #}
+  <meta name="color-scheme" content="dark">
+  <link rel="stylesheet" href="{% static "admin/css/dark_mode.css" %}">
+  <link rel="stylesheet" href="{% static "home/admin_theme.css" %}">
+  <script>document.documentElement.dataset.theme = "dark";</script>
+{% endblock %}
+
+{% block branding %}
+<div id="site-name">
+  <a href="{% url 'admin:index' %}" class="ts-brand">
+    <img src="{% static 'home/brand/tresvance-logo-light.png' %}" alt="Tresvance Softwares">
+    <span>{{ site_header|default:_('Django administration') }}</span>
+  </a>
+</div>
+{% endblock %}
+
+{% block nav-global %}{% endblock %}

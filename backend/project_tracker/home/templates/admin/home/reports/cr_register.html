@@ -1,0 +1,61 @@
+{% extends "admin/home/reports/base.html" %}
+{% load quote_tags %}
+{% block title %}Change Requests — {{ project.name }}{% endblock %}
+{% block toolbar_title %}Change request register<small>{{ project.name }}</small>{% endblock %}
+{% block toolbar_actions %}
+  <a class="tb-btn" href="{% url 'admin:home_project_changelist' %}">← Projects</a>
+  <a class="tb-btn" href="{% url 'admin:quotation_builder' %}?tab=cr">Quotation &amp; estimation</a>
+{% endblock %}
+{% block extra_style %}
+<style>
+  .grid td, .grid th { font-size: 9pt; padding: 1.6mm 2mm; }
+  .sum { display: grid; grid-template-columns: repeat(4, 1fr); gap: 2.5mm; margin: 4mm 0 1mm; }
+  .sum > div { border: .75pt solid #000; padding: 2.2mm 3mm; }
+  .sum .l { font-size: 7.5pt; font-weight: 700; text-transform: uppercase; letter-spacing: .4pt; color: #555; }
+  .sum .v { font-size: 13pt; font-weight: 700; margin-top: .5mm; }
+  .sum .d { font-size: 8.5pt; color: #555; margin-top: .3mm; }
+</style>
+{% endblock %}
+
+{% block document %}
+<h1 class="doc-title">Change Request Register</h1>
+<div class="meta">
+  <div><b>Project:</b> {{ project.name }}</div>
+  <div><b>Date:</b> {{ generated|date:"d/m/Y" }}</div>
+  <div><b>Currency:</b> INR</div>
+</div>
+
+<div class="sum">
+  <div><div class="l">Change requests</div><div class="v">{{ totals.count }}</div></div>
+  <div><div class="l">Free of charge</div><div class="v">{{ totals.free }}</div></div>
+  <div><div class="l">Quoted (chargeable)</div><div class="v">Rs. {{ totals.quoted|inr }}</div></div>
+  <div><div class="l">Invoiced</div><div class="v">Rs. {{ totals.invoiced|inr }}</div><div class="d">Received Rs. {{ totals.paid|inr }}</div></div>
+</div>
+
+<h2 class="sec">1. Change Requests</h2>
+<table class="grid">
+  <thead>
+    <tr><th class="sl">Sl.</th><th>Ref</th><th>Change request</th><th>Date</th><th>Status</th><th class="r">Amount (Rs)</th><th class="r">Invoiced</th><th class="no-print"></th></tr>
+  </thead>
+  <tbody>
+    {% for row in rows %}
+    <tr>
+      <td class="sl">{{ forloop.counter }}</td>
+      <td style="white-space:nowrap"><b>{{ row.cr.ref }}</b></td>
+      <td><div class="t">{{ row.cr.display_title }}</div>{% if row.cr.requested_by_contact %}<div class="d">Requested by {{ row.cr.requested_by_contact }}</div>{% endif %}</td>
+      <td style="white-space:nowrap">{{ row.cr.request_date|date:"d/m/Y" }}</td>
+      <td>{{ row.cr.status }}</td>
+      <td class="r">{% if row.cr.is_free %}Free{% elif row.quote and row.quote.grand_total %}{{ row.quote.grand_total|inr }}{% else %}To be quoted{% endif %}</td>
+      <td class="r">{% if row.invoiced %}{{ row.invoiced|inr }}{% if row.paid %}<div class="d">Paid {{ row.paid|inr }}</div>{% endif %}{% else %}—{% endif %}</td>
+      <td class="no-print"><a class="screen-link" href="{% url 'admin:changerequest_client_report' row.cr.pk %}">Report</a></td>
+    </tr>
+    {% empty %}
+    <tr><td colspan="8" style="text-align:center;padding:6mm">No change requests recorded for this project yet.</td></tr>
+    {% endfor %}
+    {% if rows %}
+    <tr class="total"><td colspan="5">TOTAL (chargeable, quoted)</td><td class="r">Rs. {{ totals.quoted|inr }}</td><td class="r">{{ totals.invoiced|inr }}</td><td class="no-print"></td></tr>
+    {% endif %}
+  </tbody>
+</table>
+{% if totals.pending %}<p class="note">{{ totals.pending }} chargeable change request{{ totals.pending|pluralize }} still to be quoted.</p>{% endif %}
+{% endblock %}

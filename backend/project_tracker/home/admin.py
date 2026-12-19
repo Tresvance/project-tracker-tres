@@ -4,13 +4,20 @@ from django.utils.html import format_html
 from django.utils.safestring import mark_safe
 from django.db.models import Sum
 from django.http import HttpResponse
-from django.urls import path
+from django.urls import path, reverse
+from django.core.exceptions import PermissionDenied
+from django.template.loader import render_to_string
+from django.template.response import TemplateResponse
+from django.templatetags.static import static
+from django.utils.html import escape
 from django.conf import settings
 from datetime import date as dt, timedelta
 import paramiko
 import threading
 from django.core.cache import cache
 from .models import Project, Timesheet, TimesheetTask, DeployScript, BankAccount, Task, ChangeRequest, ProjectLink
+from .documents import base_context, change_request_register, change_request_report
+from .templatetags.quote_tags import inr
 
 
 # ── Project Environment Links Inline (Tabular table to Add / Edit links) ──────
@@ -612,55 +619,45 @@ pre{{padding:18px;color:#c9d1d9;font-family:'JetBrains Mono',monospace;font-size
 
         options_html = ""
         for d in dates:
-            month_name = d.strftime('%B')
-            year_val = d.year
-            month_val = d.month
-            options_html += f"""
-            <a href="?year={year_val}&month={month_val}" style="
-                display: block;
-                background: #f8fafc;
-                border: 1px solid #e8f0f5;
-                color: #111;
-                padding: 14px 20px;
-                margin-bottom: 12px;
-                border-radius: 6px;
-                text-decoration: none;
-                font-weight: 600;
-                font-size: 15px;
-                transition: all 0.2s ease;
-                text-align: center;
-                box-shadow: 0 1px 3px rgba(0,0,0,0.02);
-            " onmouseover="this.style.background='#1a6b3a';this.style.color='#fff';this.style.borderColor='#1a6b3a'"
-               onmouseout="this.style.background='#f8fafc';this.style.color='#111';this.style.borderColor='#e8f0f5'">
-                📅 {month_name} {year_val}
-            </a>"""
+            options_html += (
+                f'<a class="month" href="?year={d.year}&month={d.month}">'
+                f'<span>{d.strftime("%B")}</span><b>{d.year}</b></a>'
+            )
 
         selection_html = f"""<!DOCTYPE html>
 <html>
 <head>
 <meta charset="utf-8">
-<title>Select Month – {project.name}</title>
+<meta name="color-scheme" content="dark">
+<title>Select Month – {escape(project.name)}</title>
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
 *{{margin:0;padding:0;box-sizing:border-box}}
-body{{font-family:'DM Sans',sans-serif;background:#f0f4f8;color:#111;display:flex;justify-content:center;align-items:center;min-height:100vh;padding:20px}}
-.card{{background:#fff;border-radius:12px;box-shadow:0 10px 25px rgba(0,0,0,0.05);width:100%;max-width:400px;padding:32px;border-top:5px solid #1a6b3a}}
-h2{{font-size:20px;font-weight:700;margin-bottom:6px;color:#111;text-align:center}}
-p{{font-size:13px;color:#888;margin-bottom:24px;text-align:center}}
-.footer{{margin-top:20px;text-align:center;font-size:12px;color:#aaa}}
-.footer a{{color:#1a6b3a;text-decoration:none;font-weight:600}}
+body{{font-family:'DM Sans',sans-serif;background:#0b0e14;color:#e6edf3;display:flex;justify-content:center;align-items:center;min-height:100vh;padding:20px}}
+.card{{background:#121821;border:1px solid #263041;border-radius:12px;box-shadow:0 12px 40px rgba(0,0,0,.5);width:100%;max-width:420px;padding:28px 28px 22px;border-top:3px solid #1ABCF8}}
+.logo{{height:22px;display:block;margin:0 auto 18px}}
+h2{{font-size:19px;font-weight:700;margin-bottom:4px;text-align:center}}
+p{{font-size:13px;color:#7d8a9c;margin-bottom:20px;text-align:center}}
+p strong{{color:#e6edf3}}
+.list{{max-height:360px;overflow-y:auto;padding-right:4px;display:grid;gap:8px}}
+.month{{display:flex;justify-content:space-between;align-items:center;background:#0f141c;border:1px solid #263041;color:#e6edf3;padding:12px 16px;border-radius:8px;text-decoration:none;font-weight:600;font-size:14px;transition:all .15s ease}}
+.month b{{color:#7d8a9c;font-weight:600}}
+.month:hover{{background:rgba(26,188,248,.1);border-color:#1ABCF8;color:#fff}}
+.month:hover b{{color:#1ABCF8}}
+.footer{{margin-top:18px;display:flex;justify-content:center;gap:18px;font-size:13px}}
+.footer a{{color:#1ABCF8;text-decoration:none;font-weight:600}}
+.footer a.muted{{color:#aab6c4}}
 </style>
 </head>
 <body>
 <div class="card">
-    <h2>Select Month</h2>
-    <p>For project <strong>{project.name}</strong></p>
-    <div style="max-height: 350px; overflow-y: auto; padding-right: 4px;">
-        {options_html}
-    </div>
+    <img class="logo" src="{static('home/brand/tresvance-logo-light.png')}" alt="Tresvance">
+    <h2>Monthly timesheet report</h2>
+    <p>Choose a month for <strong>{escape(project.name)}</strong></p>
+    <div class="list">{options_html}</div>
     <div class="footer">
-        <a href="../all/" style="color:#666;margin-right:15px">📋 View All</a>
-        <a href="../../">← Back to Projects</a>
+        <a class="muted" href="../all/">View all timesheets</a>
+        <a href="../../">&larr; Back to projects</a>
     </div>
 </div>
 </body>
@@ -683,169 +680,16 @@ p{{font-size:13px;color:#888;margin-bottom:24px;text-align:center}}
             project = Project.objects.get(pk=project_id)
         except Project.DoesNotExist:
             return HttpResponse("Project not found.", status=404)
-
-        change_requests = ChangeRequest.objects.filter(project=project).order_by('-request_date', '-id')
-        generated = dt.today().strftime("%d %b %Y")
-
-        total_crs = change_requests.count()
-        total_hours = sum(cr.estimated_hours for cr in change_requests if cr.estimated_hours)
-
-        rows_html = ""
-        for index, cr in enumerate(change_requests, start=1):
-            target_date_str = cr.target_completion_date.strftime("%d %b %Y") if cr.target_completion_date else "—"
-            req_date_str = cr.request_date.strftime("%d %b %Y") if cr.request_date else "—"
-            ref_id = f"TRES-CR-{cr.id:04d}"
-            est_h_str = f"{cr.estimated_hours} hrs" if cr.estimated_hours else "—"
-
-            rows_html += f"""
-            <tr style="background:#fff">
-                <td style="padding:10px 16px;font-size:12px;color:#aaa;font-weight:700">{str(index).zfill(2)}</td>
-                <td style="padding:10px 16px;font-size:12px;font-weight:700;color:#29ABE2">{ref_id}</td>
-                <td style="padding:10px 16px;font-size:13px;font-weight:700;color:#111">{cr.title}</td>
-                <td style="padding:10px 16px;font-size:13px;color:#555">{cr.client_name}<br><small style="color:#aaa">{cr.requested_by_contact or ''}</small></td>
-                <td style="padding:10px 16px;font-size:13px;color:#555">{req_date_str}</td>
-                <td style="padding:10px 16px;font-size:13px;color:#555">{cr.assigned_developer or 'Unassigned'}</td>
-                <td style="padding:10px 16px;font-size:13px;text-align:right;font-weight:700;color:#29ABE2">{est_h_str}</td>
-                <td style="padding:10px 16px;font-size:13px;color:#555">{target_date_str}</td>
-                <td style="padding:10px 16px;text-align:center">
-                    <a href="/admin/home/changerequest/{cr.id}/report/" target="_blank"
-                       style="background:#29ABE2;color:#fff;text-decoration:none;padding:5px 12px;border-radius:4px;font-size:11px;font-weight:700;display:inline-block">
-                       Client Report
-                    </a>
-                </td>
-            </tr>"""
-
-        if not rows_html:
-            rows_html = '<tr><td colspan="9" style="padding:32px;text-align:center;color:#ccc;font-size:14px">No change requests recorded for this project yet.</td></tr>'
-
-        total_hours_fmt = f"{total_hours} hrs" if total_hours else "0 hrs"
-
-        html = f"""<!DOCTYPE html>
-<html>
-<head>
-<meta charset="utf-8">
-<title>Change Requests Summary Report – {project.name}</title>
-<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;600;700;800&display=swap" rel="stylesheet">
-<style>
-*{{margin:0;padding:0;box-sizing:border-box}}
-body{{font-family:'DM Sans',sans-serif;background:#fff;color:#111;font-size:14px;line-height:1.6}}
-.printbar{{background:#111;padding:11px 40px;display:flex;justify-content:space-between;align-items:center}}
-.printbar span{{font-size:12px;color:#666}}
-.printbar button{{background:#29ABE2;color:#fff;border:none;padding:8px 22px;border-radius:5px;font-size:13px;font-weight:700;cursor:pointer;font-family:'DM Sans',sans-serif}}
-.doc-header{{padding:28px 40px 24px;display:flex;justify-content:space-between;align-items:flex-start;position:relative;border-bottom:3px solid #29ABE2}}
-.logo-text{{font-size:36px;font-weight:800;letter-spacing:2px;line-height:1;color:#111;text-transform:uppercase;position:relative;z-index:2}}
-.logo-text .v{{color:#29ABE2}}
-.logo-sub{{font-size:10px;text-transform:uppercase;letter-spacing:3px;color:#aaa;margin-top:2px;position:relative;z-index:2}}
-.logo-addr{{font-size:11px;color:#999;margin-top:8px;line-height:1.6;position:relative;z-index:2}}
-.doc-info{{text-align:right;position:relative;z-index:2;background:#fff;padding-left:20px}}
-.doc-info h2{{font-size:16px;font-weight:700;color:#111;text-transform:uppercase;letter-spacing:1px}}
-.doc-info p{{font-size:11px;color:#aaa;margin-top:3px}}
-.period-bar{{background:#29ABE2;padding:10px 40px;display:flex;justify-content:space-between;align-items:center}}
-.period-bar span{{font-size:12px;font-weight:700;color:#fff;text-transform:uppercase;letter-spacing:1px}}
-.meta{{display:grid;grid-template-columns:repeat(3,1fr);border-bottom:2px solid #f0f5f8}}
-.mc{{padding:16px 24px;border-right:1px solid #f0f5f8}}
-.mc:last-child{{border-right:none}}
-.ml{{font-size:10px;text-transform:uppercase;letter-spacing:2px;color:#aaa;margin-bottom:4px;font-weight:600}}
-.mv{{font-size:14px;font-weight:700;color:#111}}
-.sec{{background:#111;margin:28px 40px 0;padding:10px 18px;display:flex;justify-content:space-between;border-radius:5px 5px 0 0}}
-.sec span{{font-size:11px;font-weight:700;color:#fff;text-transform:uppercase;letter-spacing:2px}}
-.sec small{{font-size:11px;color:#555}}
-table{{width:calc(100% - 80px);margin:0 40px;border-collapse:collapse;border:1px solid #e8f0f5;border-top:none}}
-thead tr{{background:#f0f7fa}}
-thead th{{padding:10px 16px;text-align:left;font-size:11px;text-transform:uppercase;letter-spacing:1.5px;font-weight:700;color:#777;border-bottom:2px solid #29ABE2}}
-th.r{{text-align:right}}
-th.c{{text-align:center}}
-tr{{border-bottom:1px solid #f0f5f8}}
-.total-bar{{margin:0 40px 40px;background:#f8fafc;color:#111;padding:18px 24px;display:flex;justify-content:space-between;align-items:center;border:1px solid #e8f0f5;border-top:none;border-radius:0 0 5px 5px}}
-@media print {{
-  @page {{ size: auto; margin: 10mm 15mm; }}
-  body {{ background: #fff; }}
-  .printbar {{ display: none !important; }}
-}}
-
-</style>
-</head>
-<body>
-<div class="printbar">
-    <span>System-generated Change Requests Summary Report &nbsp;·&nbsp; {project.name}</span>
-    <button onclick="window.print()">Print / Download PDF</button>
-</div>
-
-<div class="doc-header">
-    <div>
-        <div class="logo-text">TRES<span class="v">V</span>ANCE</div>
-        <div class="logo-sub">SOFTWARES</div>
-        <div class="logo-addr">Tresvance Softwares &nbsp;·&nbsp; Project Management Division</div>
-    </div>
-    <div class="doc-info">
-        <h2>CHANGE REQUESTS SUMMARY REPORT</h2>
-        <p>Project: <strong>{project.name}</strong> &nbsp;·&nbsp; Date: <strong>{generated}</strong></p>
-    </div>
-</div>
-
-<div class="period-bar">
-    <span>PROJECT CHANGE REQUESTS SUMMARY &nbsp;·&nbsp; {project.name}</span>
-    <span>{generated}</span>
-</div>
-
-<div class="meta">
-    <div class="mc">
-        <div class="ml">PROJECT NAME</div>
-        <div class="mv">{project.name}</div>
-    </div>
-    <div class="mc">
-        <div class="ml">TOTAL CHANGE REQUESTS</div>
-        <div class="mv">{total_crs}</div>
-    </div>
-    <div class="mc">
-        <div class="ml">TOTAL ESTIMATED HOURS</div>
-        <div class="mv">{total_hours_fmt}</div>
-    </div>
-</div>
-
-<div class="sec">
-    <span>ALL PROJECT CHANGE REQUESTS</span>
-    <small>Total: {total_crs}</small>
-</div>
-
-<table>
-    <thead>
-        <tr>
-            <th style="width:40px">SL</th>
-            <th style="width:120px">REF ID</th>
-            <th>REQUEST TITLE</th>
-            <th>CLIENT / CONTACT</th>
-            <th>DATE</th>
-            <th>DEVELOPER</th>
-            <th class="r">EST. HOURS</th>
-            <th>TARGET DATE</th>
-            <th class="c">ACTION</th>
-        </tr>
-    </thead>
-    <tbody>
-        {rows_html}
-    </tbody>
-</table>
-
-<div class="total-bar">
-    <div>
-        <div style="font-size:11px;text-transform:uppercase;letter-spacing:1.5px;color:#aaa;font-weight:700">Project Change Requests Total Work</div>
-        <div style="font-size:12px;color:#666;margin-top:2px">Project: {project.name}</div>
-    </div>
-    <div style="font-size:22px;font-weight:800;color:#29ABE2">{total_hours_fmt}</div>
-</div>
-
-<div style="padding:0 40px 40px;text-align:center;font-size:11px;color:#aaa">
-    System-generated report &nbsp;·&nbsp; Tresvance Softwares &nbsp;·&nbsp; {generated}
-</div>
-</body>
-</html>"""
-        return HttpResponse(html)
-
-
+        ctx = {**self.admin_site.each_context(request), **change_request_register(project)}
+        return TemplateResponse(request, "admin/home/reports/cr_register.html", ctx)
 
     def _build_report(self, project, timesheets, period_label, report_title):
         generated = dt.today().strftime("%d %B %Y")
+        brand = base_context(f"{project.name.upper()} | {report_title.upper()} | CONFIDENTIAL")
+        chrome_css = render_to_string("admin/home/reports/_chrome_css.html", brand)
+        letterhead = render_to_string("admin/home/reports/_letterhead.html", brand)
+        doc_footer = render_to_string("admin/home/reports/_doc_footer.html", brand)
+        project_name = escape(project.name)
 
         ts_rows = ""
         grand_hours = 0
@@ -874,6 +718,7 @@ tr{{border-bottom:1px solid #f0f5f8}}
             employee_groups[ts.employee_name].append(ts)
 
         for employee_name, ts_list in employee_groups.items():
+            employee_name = escape(employee_name)
             emp_tasks = []
             for ts in ts_list:
                 for task in ts.tasks.all():
@@ -919,7 +764,7 @@ tr{{border-bottom:1px solid #f0f5f8}}
             <tr style="background:#fff" class="commit-row" data-emp-name="{employee_name}">
                 <td style="padding:8px 16px;color:#ddd;font-size:11px"></td>
                 <td style="padding:8px 16px;padding-left:28px;font-size:13px;color:#555;position:relative;">
-                    <span style="color:#29ABE2;margin-right:6px">›</span>{task.description}
+                    <span style="color:#29ABE2;margin-right:6px">›</span>{escape(task.description)}
                     <button onclick="removeCommitRow(this)" class="remove-btn" title="Remove from PDF">[Remove]</button>
                 </td>
                 <td style="padding:8px 16px;font-size:13px;color:#555">{commit_date.strftime('%d %b %Y')}</td>
@@ -944,22 +789,19 @@ tr{{border-bottom:1px solid #f0f5f8}}
 <html>
 <head>
 <meta charset="utf-8">
-<title>{report_title} – {project.name}</title>
+<title>{report_title} – {project_name}</title>
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;600;700;800&display=swap" rel="stylesheet">
+{chrome_css}
 <style>
 *{{margin:0;padding:0;box-sizing:border-box}}
-body{{font-family:'DM Sans',sans-serif;background:#fff;color:#111;font-size:14px;line-height:1.6}}
-.printbar{{background:#111;padding:11px 40px;display:flex;justify-content:space-between;align-items:center}}
-.printbar span{{font-size:12px;color:#666}}
-.printbar button{{background:#29ABE2;color:#fff;border:none;padding:8px 22px;border-radius:5px;font-size:13px;font-weight:700;cursor:pointer;font-family:'DM Sans',sans-serif}}
-.doc-header{{padding:28px 40px 24px;display:flex;justify-content:space-between;align-items:flex-start;position:relative;border-bottom:3px solid #29ABE2}}
-.logo-text{{font-size:36px;font-weight:800;letter-spacing:2px;line-height:1;color:#111;text-transform:uppercase;position:relative;z-index:2}}
-.logo-text .v{{color:#29ABE2}}
-.logo-sub{{font-size:10px;text-transform:uppercase;letter-spacing:3px;color:#aaa;margin-top:2px;position:relative;z-index:2}}
-.logo-addr{{font-size:11px;color:#999;margin-top:8px;line-height:1.6;position:relative;z-index:2}}
-.doc-info{{text-align:right;position:relative;z-index:2;background:#fff;padding-left:20px}}
-.doc-info h2{{font-size:16px;font-weight:700;color:#111;text-transform:uppercase;letter-spacing:1px}}
-.doc-info p{{font-size:11px;color:#aaa;margin-top:3px}}
+body{{font-family:'DM Sans',sans-serif;color:#111;font-size:14px;line-height:1.6}}
+.ts-sheet{{display:block}}
+@media screen{{ .ts-sheet{{padding:12mm 0 8mm}} }}
+.ts-pad{{padding:0 40px}}
+.ts-title{{display:flex;justify-content:space-between;align-items:flex-end;gap:20px;padding:22px 40px 16px}}
+.ts-title h1{{font-family:Arial,"Liberation Sans",sans-serif;font-size:20pt;font-weight:700;text-transform:uppercase;line-height:1.2;color:#111}}
+.ts-title .info{{text-align:right;font-size:12px;color:#555;line-height:1.6;white-space:nowrap}}
+.ts-sheet .doc-foot{{margin:28px 40px 0}}
 .period-bar{{background:#29ABE2;padding:10px 40px;display:flex;justify-content:space-between;align-items:center}}
 .period-bar span{{font-size:12px;font-weight:700;color:#fff;text-transform:uppercase;letter-spacing:1px}}
 .meta{{display:grid;grid-template-columns:repeat(4,1fr);border-bottom:2px solid #f0f5f8}}
@@ -984,8 +826,6 @@ tr{{border-bottom:1px solid #f0f5f8}}
 .sig-space{{height:44px}}
 .sig-line{{border-top:1px solid #ccc;padding-top:7px;font-size:10px;color:#aaa;text-transform:uppercase;letter-spacing:1px}}
 .sig-name{{font-size:13px;font-weight:700;color:#111;margin-top:3px}}
-.doc-footer{{margin:32px 40px 0;padding:14px 0;border-top:1px solid #e8f0f5;display:flex;justify-content:space-between}}
-.doc-footer span{{font-size:11px;color:#bbb}}
 .circuit{{position:absolute;top:0;right:200px;width:160px;height:110px;z-index:1;opacity:0.8}}
 .remove-btn{{float:right;background:none;border:none;color:#e11d48;cursor:pointer;font-size:11px;font-weight:600;padding:2px 6px;margin-left:10px;border-radius:4px;display:inline-block;transition:all 0.1s ease;}}
 .remove-btn:hover{{background:#fee2e2;color:#b91c1c;}}
@@ -993,45 +833,40 @@ tr{{border-bottom:1px solid #f0f5f8}}
 .time-input:hover{{border-bottom-color:#ddd;}}
 .time-input:focus{{border-bottom-color:#29ABE2;color:#111;background:#f8fafc;}}
 @media print{{
-  @page {{ size: auto; margin: 10mm 15mm; }}
-  .printbar, .remove-btn{{display:none!important}}
+  .remove-btn{{display:none!important}}
+  .ts-sheet .doc-foot{{position:static;margin:8mm 40px 0}}
 }}
 
 </style>
 </head>
 <body>
 
-<div class="printbar">
-  <span>{report_title} &nbsp;·&nbsp; {project.name} &nbsp;·&nbsp; {period_label}</span>
-  <button onclick="window.print()">🖨&nbsp; Print / Save as PDF</button>
+<div class="toolbar">
+  <div class="tb-left">
+    <img class="tb-logo" src="{brand['logo_light_url']}" alt="Tresvance">
+    <span class="tb-sep"></span>
+    <span class="tb-title">{report_title}<small>{project_name} · {period_label}</small></span>
+  </div>
+  <div class="tb-actions">
+    <a class="tb-btn" href="/admin/home/project/">&larr; Projects</a>
+    <button class="tb-btn primary" type="button" onclick="window.print()">Print / Save PDF</button>
+  </div>
 </div>
 
-<div class="doc-header">
-  <div>
-    <div class="logo-text">TRES<span class="v">V</span>ANCE</div>
-    <div class="logo-sub">Softwares</div>
-    <div class="logo-addr">
-      Souparnika Building, Priyadarsini Nagar 128<br>
-      Kilikolloor P.O, Kollam 691500, Kerala, India<br>
-      info@tresvance.com &nbsp;·&nbsp; +91 8129108139
-    </div>
-  </div>
-
-  <div class="doc-info">
-    <h2>{report_title}</h2>
-    <p style="margin-top:6px">Generated: {generated}</p>
-    <p>{period_label}</p>
-    <p>Currency: INR (Indian Rupees)</p>
-  </div>
+<div class="sheet ts-sheet">
+<div class="ts-pad">{letterhead}</div>
+<div class="ts-title">
+  <h1>{report_title}</h1>
+  <div class="info">Generated: {generated}<br>{period_label}<br>Currency: INR</div>
 </div>
 
 <div class="period-bar">
-  <span> &nbsp;{project.name}</span>
+  <span> &nbsp;{project_name}</span>
   <span>{period_label} &nbsp;·&nbsp; Rate: &#8377;{project.hourly_rate}/hr</span>
 </div>
 
 <div class="meta">
-  <div class="mc"><div class="ml">Project</div><div class="mv">{project.name}</div></div>
+  <div class="mc"><div class="ml">Project</div><div class="mv">{project_name}</div></div>
   <div class="mc"><div class="ml">Hourly Rate</div><div class="mv">&#8377;{project.hourly_rate}/hr</div></div>
   <div class="mc"><div class="ml">Total Entries</div><div class="mv">{timesheets.count()} timesheet(s)</div></div>
   <div class="mc"><div class="ml">Total Amount</div><div class="mv" id="meta-total-amount" style="color:#1a6b3a;">&#8377;{grand_amt_fmt}</div></div>
@@ -1078,9 +913,7 @@ tr{{border-bottom:1px solid #f0f5f8}}
   </div>
 </div>
 
-<div class="doc-footer">
-  <span>tresvance.com &nbsp;·&nbsp; info@tresvance.com &nbsp;·&nbsp; +91 8129108139</span>
-  <span>System-generated report &nbsp;·&nbsp; {generated}</span>
+{doc_footer}
 </div>
 
 <script>
@@ -1311,27 +1144,37 @@ class ChangeRequestAdmin(admin.ModelAdmin):
         'project',
         'client_name',
         'request_date',
+        'status',
+        'billing_display',
         'assigned_developer',
         'client_report_button',
     )
-    list_filter = ('project', 'request_date')
+    list_filter = ('project', 'billing_type', 'status', 'request_date')
     search_fields = ('title', 'client_name', 'client_email', 'description', 'technical_scope', 'assigned_developer', 'project__name')
     date_hierarchy = 'request_date'
+    readonly_fields = ('costing_links',)
 
     fieldsets = (
         ('Project & Client Details', {
-            'fields': ('project', 'client_name', 'client_email', 'request_date')
+            'fields': ('project', 'client_name', 'client_email', 'requested_by_contact', 'request_date')
         }),
         ('Scope of Work (Client Changes & Updates)', {
             'fields': ('description', 'technical_scope'),
             'description': 'Enter requested updates point by point (each new line will appear as a numbered point in the report).'
         }),
         ('Developer Assignment & Timeline', {
-            'fields': ('assigned_developer', 'target_completion_date'),
-            'description': 'Developer assigned to execute changes and target delivery date.'
+            'fields': ('assigned_developer', 'estimated_hours', 'target_completion_date'),
+            'description': 'Developer assigned to execute changes, estimated effort and target delivery date.'
+        }),
+        ('Costing & Billing', {
+            'fields': ('billing_type', 'billing_note', 'costing_links'),
+            'description': 'Chargeable change requests are costed, quoted and invoiced in Quotation &amp; Estimation. '
+                           'Free change requests are still costed (cost absorbed) but never invoiced.'
+        }),
+        ('Status & Client Approval', {
+            'fields': ('status', 'priority', 'client_approved_by', 'client_approval_date'),
         }),
     )
-
 
     def get_urls(self):
         urls = super().get_urls()
@@ -1341,202 +1184,65 @@ class ChangeRequestAdmin(admin.ModelAdmin):
         return custom + urls
 
     def ref_id_display(self, obj):
-        ref_code = f"TRES-CR-{obj.pk:04d}"
-        return format_html('<strong style="color:#29ABE2;">{}</strong>', ref_code)
+        return format_html('<strong style="color:#1ABCF8;">{}</strong>', obj.ref)
     ref_id_display.short_description = 'Ref ID'
+    ref_id_display.admin_order_field = 'id'
 
+    def billing_display(self, obj):
+        if obj.is_free:
+            return format_html('<span style="color:#bc8cff;font-weight:700;">{}</span>', 'Free')
+        return format_html('<span style="color:#58a6ff;font-weight:700;">{}</span>', 'Chargeable')
+    billing_display.short_description = 'Billing'
+    billing_display.admin_order_field = 'billing_type'
 
-    def title_display(self, obj):
-        return format_html('<strong>{}</strong>', obj.title)
-    title_display.short_description = 'Title'
-
-    def estimated_hours_display(self, obj):
-        return f"{obj.estimated_hours} hrs" if obj.estimated_hours else "—"
-    estimated_hours_display.short_description = 'Est. Hours'
+    def costing_links(self, obj):
+        if not obj or not obj.pk:
+            return "Save the change request first, then cost it."
+        rows = []
+        for q in obj.quotations.order_by('-quote_date', '-id'):
+            amount = 'Free' if obj.is_free else f"₹{inr(q.grand_total)}"
+            rows.append(format_html(
+                '<div style="margin:2px 0"><a href="{}"><b>{}</b></a> · {} · {}</div>',
+                reverse('admin:quotation_builder_edit', args=[q.pk]), q.ref, q.get_status_display(), amount,
+            ))
+        if rows:
+            action = format_html('<a class="button" href="{}?change_request={}&amp;new=1">{}</a>',
+                                 reverse('admin:quotation_builder_new'), obj.pk, 'New quotation version')
+        else:
+            rows.append(format_html('<div>{}</div>', 'Not costed yet.'))
+            action = format_html('<a class="button" href="{}?change_request={}">{}</a>',
+                                 reverse('admin:quotation_builder_new'), obj.pk, 'Cost & quote this change')
+        report = format_html('<a class="button" href="{}" target="_blank">{}</a>',
+                             reverse('admin:changerequest_client_report', args=[obj.pk]), 'Client report')
+        return format_html('{}<div style="margin-top:8px;display:flex;gap:8px">{} {}</div>',
+                           mark_safe(''.join(rows)), action, report)
+    costing_links.short_description = 'Quotations'
 
     def client_report_button(self, obj):
+        has_quote = obj.quotations.exists()
         return format_html(
-            '<a href="/admin/home/changerequest/{}/report/" target="_blank" '
-            'style="background:#29ABE2;color:#fff;padding:5px 12px;border-radius:4px;'
-            'text-decoration:none;font-size:11px;font-weight:700;white-space:nowrap;'
-            'display:inline-block;">'
-            'Client Report</a>',
-            obj.pk
+            '<span style="display:inline-flex;gap:6px;white-space:nowrap">'
+            '<a href="{}?change_request={}" style="background:#1f6fb2;color:#fff;padding:5px 10px;border-radius:4px;'
+            'text-decoration:none;font-size:11px;font-weight:700;">{}</a>'
+            '<a href="{}" target="_blank" style="border:1px solid #3a475b;color:#e6edf3;padding:4px 10px;border-radius:4px;'
+            'text-decoration:none;font-size:11px;font-weight:700;">Client Report</a></span>',
+            reverse('admin:quotation_builder_new'), obj.pk, 'Costing' if has_quote else 'Cost & quote',
+            reverse('admin:changerequest_client_report', args=[obj.pk]),
         )
-    client_report_button.short_description = 'Report'
+    client_report_button.short_description = 'Actions'
 
     def change_request_client_report(self, request, cr_id):
-        try:
-            cr = ChangeRequest.objects.select_related('project').get(pk=cr_id)
-        except ChangeRequest.DoesNotExist:
+        cr = ChangeRequest.objects.select_related('project').filter(pk=cr_id).first()
+        if not cr:
             return HttpResponse("Change Request not found.", status=404)
-
-        html = self._build_client_report_html(cr)
-        return HttpResponse(html)
-
-    def _build_client_report_html(self, cr):
-        generated = dt.today().strftime("%d %b %Y")
-        req_date_str = cr.request_date.strftime("%d %b %Y") if cr.request_date else "—"
-        target_date_str = cr.target_completion_date.strftime("%d %b %Y") if cr.target_completion_date else "To Be Confirmed"
-        ref_id = f"TRES-CR-{cr.id:04d}"
-
-        def _parse_into_points(text):
-            if not text:
-                return []
-            import re
-            lines = text.strip().split('\n')
-            points = []
-            curr = []
-            for line in lines:
-                s = line.strip()
-                if not s:
-                    if curr:
-                        points.append(" ".join(curr))
-                        curr = []
-                    continue
-                # Match bullet points, numbered lists, or new point markers
-                is_marker = bool(re.match(r'^(?:[\d\.\)]+|[•\-\*\>])\s+', s))
-                if is_marker and curr:
-                    points.append(" ".join(curr))
-                    curr = [re.sub(r'^(?:[\d\.\)]+|[•\-\*\>])\s+', '', s)]
-                elif is_marker:
-                    curr = [re.sub(r'^(?:[\d\.\)]+|[•\-\*\>])\s+', '', s)]
-                else:
-                    curr.append(s)
-            if curr:
-                points.append(" ".join(curr))
-            return points
-
-        desc_items = _parse_into_points(cr.description)
-        scope_items = _parse_into_points(cr.technical_scope)
-
-        points_html = ""
-        max_items = max(len(desc_items), len(scope_items), 1)
-        for i in range(max_items):
-            desc_val = desc_items[i] if i < len(desc_items) else (cr.description if i == 0 else "")
-            scope_val = scope_items[i] if i < len(scope_items) else (cr.technical_scope if i == 0 else "")
-            sl_str = str(i + 1).zfill(2)
-
-            scope_block = ""
-            if scope_val:
-                scope_block = f'<div class="point-scope"><strong>Implementation Details:</strong> {scope_val}</div>'
-
-            points_html += f"""
-            <div class="point-row">
-                <div class="point-num">{sl_str}</div>
-                <div class="point-body">
-                    <div class="point-text">{desc_val}</div>
-                    {scope_block}
-                </div>
-            </div>"""
-
-        return f"""<!DOCTYPE html>
-<html>
-<head>
-<meta charset="utf-8">
-<title>Change Request Report {ref_id} – {cr.project.name}</title>
-<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;600;700;800&display=swap" rel="stylesheet">
-<style>
-*{{margin:0;padding:0;box-sizing:border-box}}
-body{{font-family:'DM Sans',sans-serif;background:#fff;color:#111;font-size:13px;line-height:1.5}}
-.printbar{{background:#111;padding:10px 40px;display:flex;justify-content:space-between;align-items:center}}
-.printbar span{{font-size:12px;color:#666}}
-.printbar button{{background:#29ABE2;color:#fff;border:none;padding:7px 18px;border-radius:4px;font-size:12px;font-weight:700;cursor:pointer;font-family:'DM Sans',sans-serif}}
-.doc-header{{padding:22px 40px 18px;display:flex;justify-content:space-between;align-items:flex-start;position:relative;border-bottom:3px solid #29ABE2}}
-.logo-text{{font-size:32px;font-weight:800;letter-spacing:2px;line-height:1;color:#111;text-transform:uppercase;position:relative;z-index:2}}
-.logo-text .v{{color:#29ABE2}}
-.logo-sub{{font-size:9px;text-transform:uppercase;letter-spacing:3px;color:#aaa;margin-top:2px;position:relative;z-index:2}}
-.logo-addr{{font-size:11px;color:#999;margin-top:6px;line-height:1.4;position:relative;z-index:2}}
-.doc-info{{text-align:right;position:relative;z-index:2;background:#fff;padding-left:20px}}
-.doc-info h2{{font-size:15px;font-weight:700;color:#111;text-transform:uppercase;letter-spacing:1px}}
-.doc-info p{{font-size:11px;color:#aaa;margin-top:3px}}
-.period-bar{{background:#29ABE2;padding:8px 40px;display:flex;justify-content:space-between;align-items:center}}
-.period-bar span{{font-size:11px;font-weight:700;color:#fff;text-transform:uppercase;letter-spacing:1px}}
-.meta{{display:grid;grid-template-columns:repeat(4,1fr);border-bottom:2px solid #f0f5f8}}
-.mc{{padding:12px 20px;border-right:1px solid #f0f5f8}}
-.mc:last-child{{border-right:none}}
-.ml{{font-size:9px;text-transform:uppercase;letter-spacing:2px;color:#aaa;margin-bottom:2px;font-weight:600}}
-.mv{{font-size:13px;font-weight:700;color:#111}}
-.sec{{background:#111;margin:20px 40px 0;padding:8px 16px;display:flex;justify-content:space-between;border-radius:4px 4px 0 0}}
-.sec span{{font-size:11px;font-weight:700;color:#fff;text-transform:uppercase;letter-spacing:1.5px}}
-.sec small{{font-size:10px;color:#666}}
-.points-box{{margin:0 40px 24px;border:1px solid #e8f0f5;border-top:none;border-radius:0 0 4px 4px;background:#fff}}
-.point-row{{display:flex;padding:10px 16px;border-bottom:1px solid #f0f5f8;align-items:flex-start;page-break-inside:avoid}}
-.point-row:last-child{{border-bottom:none}}
-.point-num{{font-size:11px;font-weight:800;color:#29ABE2;background:#f0f7fa;width:24px;height:24px;border-radius:4px;display:flex;align-items:center;justify-content:center;margin-right:12px;flex-shrink:0;border:1px solid #d0e7f4}}
-.point-body{{flex:1}}
-.point-text{{font-size:13px;font-weight:600;color:#111;line-height:1.5}}
-.point-scope{{font-size:12px;color:#555;margin-top:4px;background:#f8fafc;padding:6px 10px;border-radius:4px;border-left:3px solid #29ABE2}}
-@media print {{
-  @page {{ size: auto; margin: 10mm 15mm; }}
-  body {{ background: #fff; }}
-  .printbar {{ display: none !important; }}
-  .point-row {{ page-break-inside: avoid; }}
-}}
-
-</style>
-</head>
-<body>
-<div class="printbar">
-    <span>System-generated Change Request Report &nbsp;·&nbsp; {ref_id} &nbsp;·&nbsp; {generated}</span>
-    <button onclick="window.print()">Print / Download PDF</button>
-</div>
-
-<div class="doc-header">
-    <div>
-        <div class="logo-text">TRES<span class="v">V</span>ANCE</div>
-        <div class="logo-sub">SOFTWARES</div>
-        <div class="logo-addr">Tresvance Softwares &nbsp;·&nbsp; Project Management Division</div>
-    </div>
-    <div class="doc-info">
-        <h2>CHANGE REQUEST REPORT</h2>
-        <p>Ref No: <strong>{ref_id}</strong> &nbsp;·&nbsp; Date: <strong>{generated}</strong></p>
-    </div>
-</div>
-
-<div class="period-bar">
-    <span>CLIENT CHANGE REQUEST &nbsp;·&nbsp; {cr.project.name} &nbsp;·&nbsp; {ref_id}</span>
-    <span>{generated}</span>
-</div>
-
-<div class="meta">
-    <div class="mc">
-        <div class="ml">PROJECT NAME</div>
-        <div class="mv">{cr.project.name}</div>
-    </div>
-    <div class="mc">
-        <div class="ml">CLIENT NAME</div>
-        <div class="mv">{cr.client_name}</div>
-    </div>
-    <div class="mc">
-        <div class="ml">REQUEST DATE</div>
-        <div class="mv">{req_date_str}</div>
-    </div>
-    <div class="mc">
-        <div class="ml">TARGET COMPLETION</div>
-        <div class="mv">{target_date_str}</div>
-    </div>
-</div>
-
-<div class="sec">
-    <span>CLIENT REQUESTED UPDATES & SCOPE OF WORK</span>
-    <small>Ref: {ref_id}</small>
-</div>
-
-<div class="points-box">
-    {points_html}
-</div>
-
-<div style="padding:0 40px 40px;text-align:center;font-size:11px;color:#aaa">
-    System-generated report &nbsp;·&nbsp; Tresvance Softwares &nbsp;·&nbsp; {generated}
-</div>
-</body>
-</html>"""
-
-
-
-
-
+        if not self.has_view_permission(request, cr):
+            raise PermissionDenied
+        ctx = {
+            **self.admin_site.each_context(request),
+            **change_request_report(cr),
+            'can_quote': request.user.has_perm('home.add_quotation'),
+        }
+        return TemplateResponse(request, "admin/home/reports/change_request.html", ctx)
 
 
 # Project Estimator & Quotation screens (registers QuotationAdmin)

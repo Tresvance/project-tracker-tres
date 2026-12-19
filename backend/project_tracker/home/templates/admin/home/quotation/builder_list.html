@@ -3,54 +3,68 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Project Estimator &amp; Quotations — Tresvance Softwares</title>
+<title>Quotation &amp; Estimation — Tresvance Softwares</title>
 {% include "admin/home/quotation/_theme.html" %}
 <style>
-  .container { max-width: 1400px; margin: 0 auto; padding: 24px 28px 60px; display: flex; flex-direction: column; gap: 18px; }
-  .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; }
-  .kpi { padding: 16px 18px; display: flex; flex-direction: column; gap: 6px; }
+  .container { max-width: 1440px; margin: 0 auto; padding: 22px 28px 60px; display: flex; flex-direction: column; gap: 18px; }
+  .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+  .kpi { padding: 14px 16px; display: flex; flex-direction: column; gap: 5px; }
   .kpi-label { font-size: 11px; text-transform: uppercase; letter-spacing: .6px; font-weight: 600; color: var(--text-dim); }
-  .kpi-val { font-size: 22px; font-weight: 700; letter-spacing: -.3px; font-variant-numeric: tabular-nums; }
+  .kpi-val { font-size: 21px; font-weight: 700; letter-spacing: -.3px; font-variant-numeric: tabular-nums; }
   .kpi-sub { font-size: 12px; color: var(--text-dim); }
 
-  .table-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 14px 18px; border-bottom: 1px solid var(--border-subtle); }
+  .tabs { display: flex; gap: 2px; padding: 0 12px; border-bottom: 1px solid var(--border); }
+  .tabs button { font-family: inherit; font-size: 13px; font-weight: 600; color: var(--text-dim); background: none; border: none; border-bottom: 2px solid transparent; padding: 12px 14px 10px; cursor: pointer; display: inline-flex; gap: 7px; align-items: center; }
+  .tabs button:hover { color: var(--text-main); }
+  .tabs button.on { color: var(--text-main); border-bottom-color: var(--brand); }
+  .tabs .count { font-size: 11px; background: var(--bg-alt); border: 1px solid var(--border); border-radius: 999px; padding: 0 7px; color: var(--text-muted); }
+  .pane[hidden] { display: none; }
+
+  .table-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 16px; border-bottom: 1px solid var(--border-subtle); flex-wrap: wrap; }
   .table-head h2 { font-size: 14px; font-weight: 700; }
+  .table-head p { font-size: 12px; color: var(--text-dim); }
   .filters { display: flex; gap: 8px; align-items: center; }
   .filters input { width: 240px; }
   .filters select { width: 160px; }
   table { width: 100%; border-collapse: collapse; }
   th { text-align: left; font-size: 11px; text-transform: uppercase; letter-spacing: .5px; color: var(--text-dim); font-weight: 600; padding: 10px 14px; background: var(--bg-alt); border-bottom: 1px solid var(--border-subtle); white-space: nowrap; }
-  td { padding: 12px 14px; border-bottom: 1px solid var(--border-subtle); vertical-align: middle; font-size: 13px; }
-  tr:last-child td { border-bottom: none; }
-  tbody tr:hover td { background: #fbfcfd; }
+  td { padding: 11px 14px; border-bottom: 1px solid var(--border-subtle); vertical-align: middle; font-size: 13px; }
+  tbody tr:last-child td { border-bottom: none; }
+  tbody tr:hover td { background: var(--bg-hover); }
   th.r, td.r { text-align: right; }
   .ref { font-family: var(--mono); font-size: 12px; font-weight: 600; color: var(--info); text-decoration: none; white-space: nowrap; }
   .ref:hover { text-decoration: underline; }
   .client { font-weight: 600; }
   .sub { font-size: 12px; color: var(--text-dim); }
-  .money { font-weight: 700; font-variant-numeric: tabular-nums; }
+  .money { font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
   .profit { color: var(--accent); font-weight: 700; font-variant-numeric: tabular-nums; }
+  .loss { color: var(--danger); }
+  .warn { color: var(--warning); }
   .actions { display: flex; gap: 4px; justify-content: flex-end; flex-wrap: nowrap; }
-  .empty { padding: 56px 20px; text-align: center; color: var(--text-dim); }
+  .empty { padding: 48px 20px; text-align: center; color: var(--text-dim); }
   .empty h3 { color: var(--text-main); font-size: 16px; margin-bottom: 6px; }
   .empty p { margin-bottom: 16px; }
   .how { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; max-width: 900px; margin: 0 auto 20px; text-align: left; }
   .how div { background: var(--bg-alt); border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); padding: 12px; font-size: 12px; }
   .how b { display: block; color: var(--text-main); font-size: 13px; margin-bottom: 2px; }
-  @media (max-width: 900px) { .how { grid-template-columns: 1fr 1fr; } .filters input { width: 160px; } }
+  .no-match { display: none; }
+  @media (max-width: 900px) { .how { grid-template-columns: 1fr 1fr; } .filters input { width: 160px; } .container { padding: 14px; } }
 </style>
 </head>
 <body>
 
 <header class="topbar">
   <div class="topbar-left">
-    <a class="back-link" href="{% url 'admin:home_project_changelist' %}">← Projects</a>
+    <img class="brand-logo" src="{{ logo_light_url }}" alt="Tresvance">
+    <span class="brand-sep"></span>
+    <a class="back-link" href="{% url 'admin:index' %}">← Admin</a>
     <div class="topbar-title">
-      <h1>Project Estimator &amp; Quotations <span class="tag">Internal</span></h1>
-      <p>Cost each new project from developer hours, add your profit margin, and generate the client quotation.</p>
+      <h1>Quotation &amp; Estimation <span class="tag">Internal</span></h1>
+      <p>Cost projects and change requests, send quotations, and raise invoices.</p>
     </div>
   </div>
   <div class="topbar-right">
+    <a class="btn btn-secondary" href="{% url 'admin:home_changerequest_changelist' %}">Change requests</a>
     {% if can_add %}<a class="btn btn-accent" href="{% url 'admin:quotation_builder_new' %}">+ New Estimate</a>{% endif %}
   </div>
 </header>
@@ -70,92 +84,229 @@
     <div class="card kpi">
       <span class="kpi-label">Profit on accepted</span>
       <span class="kpi-val" style="color:var(--accent)">₹{{ stats.accepted_profit|inr }}</span>
-      <span class="kpi-sub">After developer &amp; other costs</span>
+      <span class="kpi-sub">Average margin {{ stats.avg_margin }}%</span>
     </div>
     <div class="card kpi">
-      <span class="kpi-label">Average margin</span>
-      <span class="kpi-val">{{ stats.avg_margin }}%</span>
-      <span class="kpi-sub">Profit as % of quoted price · {{ stats.count }} total</span>
+      <span class="kpi-label">Outstanding invoices</span>
+      <span class="kpi-val {% if stats.overdue_count %}warn{% endif %}">₹{{ stats.outstanding|inr }}</span>
+      <span class="kpi-sub">{{ stats.outstanding_count }} unpaid{% if stats.overdue_count %} · <span class="warn">{{ stats.overdue_count }} overdue</span>{% endif %}</span>
+    </div>
+    <div class="card kpi">
+      <span class="kpi-label">Collected</span>
+      <span class="kpi-val" style="color:var(--accent)">₹{{ stats.collected|inr }}</span>
+      <span class="kpi-sub">Paid invoices</span>
+    </div>
+    <div class="card kpi">
+      <span class="kpi-label">Free change requests</span>
+      <span class="kpi-val" style="color:var(--violet)">{{ stats.free_count }}</span>
+      <span class="kpi-sub">₹{{ stats.free_cost|inr }} cost absorbed</span>
     </div>
   </div>
 
   <div class="card">
-    <div class="table-head">
-      <h2>All estimates</h2>
+    <nav class="tabs" role="tablist">
+      <button type="button" data-tab="project" role="tab">Project quotations <span class="count">{{ quotes|length }}</span></button>
+      <button type="button" data-tab="cr" role="tab">Change requests <span class="count">{{ cr_rows|length }}</span></button>
+      <button type="button" data-tab="invoices" role="tab">Invoices <span class="count">{{ invoices|length }}</span></button>
+    </nav>
+
+    <!-- Project quotations -->
+    <section class="pane" data-pane="project">
+      <div class="table-head">
+        <div><h2>Project quotations</h2><p>Estimates for new projects: developer cost, margin and the client quotation.</p></div>
+        {% if quotes %}
+        <div class="filters">
+          <input type="text" data-search placeholder="Search client, project, ref…" autocomplete="off">
+          <select data-status>
+            <option value="">All statuses</option>
+            <option value="DRAFT">Draft</option>
+            <option value="SENT">Sent to Client</option>
+            <option value="ACCEPTED">Accepted</option>
+            <option value="REJECTED">Rejected</option>
+          </select>
+        </div>
+        {% endif %}
+      </div>
       {% if quotes %}
-      <div class="filters">
-        <input type="text" id="search" placeholder="Search client, project, ref…" autocomplete="off">
-        <select id="status-filter">
-          <option value="">All statuses</option>
-          <option value="DRAFT">Draft</option>
-          <option value="SENT">Sent to Client</option>
-          <option value="ACCEPTED">Accepted</option>
-          <option value="REJECTED">Rejected</option>
-        </select>
+      <div style="overflow-x:auto">
+      <table>
+        <thead>
+          <tr><th>Ref</th><th>Client / Project</th><th>Status</th><th class="r">Hours</th><th class="r">Total cost</th><th class="r">Quote total</th><th class="r">Profit</th><th class="r">Invoiced</th><th>Date</th><th class="r">Actions</th></tr>
+        </thead>
+        <tbody>
+          {% for q in quotes %}
+          <tr data-status="{{ q.status }}" data-text="{{ q.ref|lower }} {{ q.client_name|lower }} {{ q.project_title|lower }} {{ q.project_type_label|lower }}">
+            <td><a class="ref" href="{% url 'admin:quotation_builder_edit' q.pk %}">{{ q.ref }}</a></td>
+            <td>
+              <div class="client">{{ q.client_name }}</div>
+              <div class="sub">{% if q.project_title %}{{ q.project_title }} · {% endif %}{{ q.project_type_label }}{% if q.project %} · {{ q.project.name }}{% endif %}</div>
+            </td>
+            <td><span class="badge st-{{ q.status }}"><span class="dot"></span>{{ q.get_status_display }}</span></td>
+            <td class="r num">{{ q.total_hours|num }} h</td>
+            <td class="r num">₹{{ q.total_cost|inr }}</td>
+            <td class="r money">₹{{ q.grand_total|inr }}</td>
+            <td class="r"><span class="profit {% if q.profit_amount < 0 %}loss{% endif %}">₹{{ q.profit_amount|inr }}</span><div class="sub" style="white-space:nowrap">{{ q.margin_on_price|num }}% margin</div></td>
+            <td class="r num">{% with n=q.invoices.all|length %}{% if n %}{{ n }} invoice{{ n|pluralize }}{% else %}<span class="sub">—</span>{% endif %}{% endwith %}</td>
+            <td class="sub" style="white-space:nowrap">{{ q.quote_date|date:"d M Y" }}</td>
+            <td>
+              <div class="actions">
+                <a class="btn btn-sm btn-secondary" href="{% url 'admin:quotation_builder_edit' q.pk %}">Edit</a>
+                <a class="btn btn-sm btn-secondary" href="{% url 'admin:quotation_print' q.pk %}" target="_blank" rel="noopener">Quotation</a>
+                <a class="btn btn-sm btn-secondary" href="{% url 'admin:quotation_cost_sheet' q.pk %}" target="_blank" rel="noopener">Cost sheet</a>
+                {% if can_add %}<button class="btn btn-sm btn-ghost" data-duplicate="{% url 'admin:quotation_builder_duplicate' q.pk %}" title="Copy as a new draft">Duplicate</button>{% endif %}
+                {% if can_delete %}<button class="btn btn-sm btn-ghost btn-danger" data-delete="{% url 'admin:quotation_builder_delete' q.pk %}" data-ref="{{ q.ref }}">Delete</button>{% endif %}
+              </div>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      </div>
+      <div class="empty no-match">No quotations match your search.</div>
+      {% else %}
+      <div class="empty">
+        <h3>No project quotations yet</h3>
+        <p>When a new project enquiry arrives, create an estimate:</p>
+        <div class="how">
+          <div><b>1. Developer cost</b>Hours × rate for each developer and phase.</div>
+          <div><b>2. Other costs</b>Hosting, domain, licences, buffer.</div>
+          <div><b>3. Profit margin</b>Add your % and optional GST / discount.</div>
+          <div><b>4. Quotation</b>Scope, payment stages, then print the quotation PDF.</div>
+        </div>
+        {% if can_add %}<a class="btn btn-accent" href="{% url 'admin:quotation_builder_new' %}">+ Create first estimate</a>{% endif %}
       </div>
       {% endif %}
-    </div>
+    </section>
 
-    {% if quotes %}
-    <div style="overflow-x:auto">
-    <table>
-      <thead>
-        <tr>
-          <th>Ref</th>
-          <th>Client / Project</th>
-          <th>Status</th>
-          <th class="r">Hours</th>
-          <th class="r">Dev cost</th>
-          <th class="r">Total cost</th>
-          <th class="r">Quote total</th>
-          <th class="r">Profit</th>
-          <th>Date</th>
-          <th class="r">Actions</th>
-        </tr>
-      </thead>
-      <tbody>
-        {% for q in quotes %}
-        <tr data-status="{{ q.status }}" data-search="{{ q.ref|lower }} {{ q.client_name|lower }} {{ q.project_title|lower }} {{ q.project_type_label|lower }}">
-          <td><a class="ref" href="{% url 'admin:quotation_builder_edit' q.pk %}">{{ q.ref }}</a></td>
-          <td>
-            <div class="client">{{ q.client_name }}</div>
-            <div class="sub">{% if q.project_title %}{{ q.project_title }} · {% endif %}{{ q.project_type_label }}{% if q.project %} · linked to {{ q.project.name }}{% endif %}</div>
-          </td>
-          <td><span class="badge st-{{ q.status }}"><span class="dot"></span>{{ q.get_status_display }}</span></td>
-          <td class="r num">{{ q.total_hours|num }} h</td>
-          <td class="r num">₹{{ q.dev_cost|inr }}</td>
-          <td class="r num">₹{{ q.total_cost|inr }}</td>
-          <td class="r money">₹{{ q.grand_total|inr }}</td>
-          <td class="r"><span class="profit">₹{{ q.profit_amount|inr }}</span><div class="sub" style="white-space:nowrap">{{ q.margin_on_price|num }}% margin</div></td>
-          <td class="sub" style="white-space:nowrap">{{ q.quote_date|date:"d M Y" }}</td>
-          <td>
-            <div class="actions">
-              <a class="btn btn-sm btn-secondary" href="{% url 'admin:quotation_builder_edit' q.pk %}">Edit</a>
-              <a class="btn btn-sm btn-secondary" href="{% url 'admin:quotation_print' q.pk %}" target="_blank" rel="noopener">Quotation</a>
-              <a class="btn btn-sm btn-secondary" href="{% url 'admin:quotation_cost_sheet' q.pk %}" target="_blank" rel="noopener">Cost sheet</a>
-              {% if can_add %}<button class="btn btn-sm btn-ghost" data-duplicate="{% url 'admin:quotation_builder_duplicate' q.pk %}" title="Copy as a new draft">Duplicate</button>{% endif %}
-              {% if can_delete %}<button class="btn btn-sm btn-ghost btn-danger" data-delete="{% url 'admin:quotation_builder_delete' q.pk %}" data-ref="{{ q.ref }}">Delete</button>{% endif %}
-            </div>
-          </td>
-        </tr>
-        {% endfor %}
-      </tbody>
-    </table>
-    </div>
-    <div class="empty" id="no-match" style="display:none">No estimates match your search.</div>
-    {% else %}
-    <div class="empty">
-      <h3>No estimates yet</h3>
-      <p>When a new project enquiry arrives, create an estimate:</p>
-      <div class="how">
-        <div><b>1. Developer cost</b>Hours × rate for each developer and phase.</div>
-        <div><b>2. Other costs</b>Hosting, domain, licences, buffer.</div>
-        <div><b>3. Profit margin</b>Add your % and optional GST / discount.</div>
-        <div><b>4. Quotation</b>Add scope of work and print the quotation PDF.</div>
+    <!-- Change requests -->
+    <section class="pane" data-pane="cr" hidden>
+      <div class="table-head">
+        <div><h2>Change requests</h2><p>Cost each change request, mark it chargeable or free, and invoice the chargeable ones.</p></div>
+        {% if cr_rows %}
+        <div class="filters">
+          <input type="text" data-search placeholder="Search ref, title, project, client…" autocomplete="off">
+          <select data-status>
+            <option value="">All</option>
+            <option value="CHARGEABLE">Chargeable</option>
+            <option value="FREE">Free</option>
+            <option value="NOQUOTE">Not costed yet</option>
+          </select>
+        </div>
+        {% endif %}
       </div>
-      {% if can_add %}<a class="btn btn-accent" href="{% url 'admin:quotation_builder_new' %}">+ Create first estimate</a>{% endif %}
-    </div>
-    {% endif %}
+      {% if cr_rows %}
+      <div style="overflow-x:auto">
+      <table>
+        <thead>
+          <tr><th>Ref</th><th>Change request</th><th>Billing</th><th>Quotation</th><th class="r">Amount</th><th class="r">Invoiced / paid</th><th>Date</th><th class="r">Actions</th></tr>
+        </thead>
+        <tbody>
+          {% for row in cr_rows %}{% with cr=row.cr q=row.quote %}
+          <tr data-status="{{ cr.billing_type }}{% if not row.quotes %} NOQUOTE{% endif %}" data-text="{{ cr.ref|lower }} {{ cr.display_title|lower }} {{ cr.project.name|lower }} {{ cr.client_name|lower }}">
+            <td><a class="ref" href="{% url 'admin:home_changerequest_change' cr.pk %}">{{ cr.ref }}</a></td>
+            <td>
+              <div class="client">{{ cr.display_title }}</div>
+              <div class="sub">{{ cr.project.name }} · {{ cr.client_name }} · {{ cr.status }}</div>
+            </td>
+            <td><span class="badge st-{{ cr.billing_type }}"><span class="dot"></span>{% if cr.is_free %}Free{% else %}Chargeable{% endif %}</span></td>
+            <td>
+              {% if q %}<a class="ref" href="{% url 'admin:quotation_builder_edit' q.pk %}">{{ q.ref }}</a> <span class="badge st-{{ q.status }}">{{ q.get_status_display }}</span>
+              {% elif row.quotes %}<span class="sub">Rejected</span>
+              {% else %}<span class="sub">Not costed</span>{% endif %}
+              {% if row.quotes|length > 1 %}<div class="sub">{{ row.quotes|length }} versions</div>{% endif %}
+            </td>
+            <td class="r">
+              {% if cr.is_free %}<span class="money" style="color:var(--violet)">Free</span>{% if q %}<div class="sub">₹{{ q.total_cost|inr }} absorbed</div>{% endif %}
+              {% elif q %}<span class="money">₹{{ q.grand_total|inr }}</span>
+              {% else %}<span class="sub">—</span>{% endif %}
+            </td>
+            <td class="r num">{% if row.invoiced %}₹{{ row.invoiced|inr }}<div class="sub">₹{{ row.paid|inr }} paid</div>{% else %}<span class="sub">—</span>{% endif %}</td>
+            <td class="sub" style="white-space:nowrap">{{ cr.request_date|date:"d M Y" }}</td>
+            <td>
+              <div class="actions">
+                {% if row.quotes %}<a class="btn btn-sm btn-secondary" href="{% url 'admin:quotation_builder_edit' row.quotes.0.pk %}">Costing</a>
+                {% elif can_add %}<a class="btn btn-sm btn-accent" href="{% url 'admin:quotation_builder_new' %}?change_request={{ cr.pk }}">Cost &amp; quote</a>{% endif %}
+                <a class="btn btn-sm btn-secondary" href="{% url 'admin:changerequest_client_report' cr.pk %}" target="_blank" rel="noopener">Report</a>
+                <a class="btn btn-sm btn-ghost" href="{% url 'admin:home_changerequest_change' cr.pk %}">Edit</a>
+              </div>
+            </td>
+          </tr>
+          {% endwith %}{% endfor %}
+        </tbody>
+      </table>
+      </div>
+      <div class="empty no-match">No change requests match your search.</div>
+      {% else %}
+      <div class="empty">
+        <h3>No change requests yet</h3>
+        <p>Record a client change request, then cost it here.</p>
+        <a class="btn btn-accent" href="{% url 'admin:home_changerequest_add' %}">+ Add change request</a>
+      </div>
+      {% endif %}
+    </section>
+
+    <!-- Invoices -->
+    <section class="pane" data-pane="invoices" hidden>
+      <div class="table-head">
+        <div><h2>Invoices</h2><p>Raised from a quotation's payment stages. Free change requests are never invoiced.</p></div>
+        {% if invoices %}
+        <div class="filters">
+          <input type="text" data-search placeholder="Search number, client, quote…" autocomplete="off">
+          <select data-status>
+            <option value="">All statuses</option>
+            <option value="UNPAID">Unpaid</option>
+            <option value="OVERDUE">Overdue</option>
+            <option value="PAID">Paid</option>
+            <option value="CANCELLED">Cancelled</option>
+          </select>
+        </div>
+        {% endif %}
+      </div>
+      {% if invoices %}
+      <div style="overflow-x:auto">
+      <table>
+        <thead>
+          <tr><th>Invoice</th><th>Client / For</th><th>Status</th><th class="r">Amount</th><th>Date</th><th>Due</th><th class="r">Actions</th></tr>
+        </thead>
+        <tbody>
+          {% for inv in invoices %}{% with q=inv.quotation %}
+          <tr data-status="{{ inv.status }}{% if inv.status == 'UNPAID' and inv.due_date and inv.due_date < today %} OVERDUE{% endif %}" data-text="{{ inv.number|lower }} {{ inv.client_name|lower }} {{ q.ref|lower }} {{ inv.title|lower }}">
+            <td><a class="ref" href="{% url 'admin:quotation_invoice_print' inv.pk %}" target="_blank" rel="noopener">{{ inv.number }}</a></td>
+            <td>
+              <div class="client">{{ inv.client_name }}</div>
+              <div class="sub">{{ inv.title }} · <a href="{% url 'admin:quotation_builder_edit' q.pk %}#sec-billing">{{ q.ref }}</a>{% if q.is_change_request and q.change_request %} · {{ q.change_request.ref }}{% endif %}</div>
+            </td>
+            <td>
+              <span class="badge st-{{ inv.status }}"><span class="dot"></span>{{ inv.get_status_display }}</span>
+              {% if inv.status == "UNPAID" and inv.due_date and inv.due_date < today %}<div class="sub warn">Overdue</div>{% endif %}
+              {% if inv.status == "PAID" and inv.paid_on %}<div class="sub">{{ inv.paid_on|date:"d M Y" }}</div>{% endif %}
+            </td>
+            <td class="r money">₹{{ inv.total|inr }}</td>
+            <td class="sub" style="white-space:nowrap">{{ inv.invoice_date|date:"d M Y" }}</td>
+            <td class="sub" style="white-space:nowrap">{{ inv.due_date|date:"d M Y"|default:"—" }}</td>
+            <td>
+              <div class="actions">
+                <a class="btn btn-sm btn-secondary" href="{% url 'admin:quotation_invoice_print' inv.pk %}" target="_blank" rel="noopener">Print</a>
+                {% if can_change %}
+                {% if inv.status == "UNPAID" %}<button class="btn btn-sm btn-accent" data-inv-status="{% url 'admin:quotation_invoice_status' inv.pk %}" data-status-to="PAID" data-number="{{ inv.number }}">Mark paid</button>{% endif %}
+                {% if inv.status == "PAID" %}<button class="btn btn-sm btn-ghost" data-inv-status="{% url 'admin:quotation_invoice_status' inv.pk %}" data-status-to="UNPAID" data-number="{{ inv.number }}">Mark unpaid</button>{% endif %}
+                {% if inv.status != "CANCELLED" %}<button class="btn btn-sm btn-ghost btn-danger" data-inv-status="{% url 'admin:quotation_invoice_status' inv.pk %}" data-status-to="CANCELLED" data-number="{{ inv.number }}">Cancel</button>{% endif %}
+                {% endif %}
+              </div>
+            </td>
+          </tr>
+          {% endwith %}{% endfor %}
+        </tbody>
+      </table>
+      </div>
+      <div class="empty no-match">No invoices match your search.</div>
+      {% else %}
+      <div class="empty">
+        <h3>No invoices yet</h3>
+        <p>Open an accepted quotation and use <b>Billing &amp; invoices</b> to invoice a payment stage.</p>
+      </div>
+      {% endif %}
+    </section>
   </div>
 </div>
 
@@ -170,12 +321,44 @@
     toastEl.classList.toggle('error', !!isError);
     toastEl.classList.add('show');
     clearTimeout(toastEl._t);
-    toastEl._t = setTimeout(() => toastEl.classList.remove('show'), 2600);
+    toastEl._t = setTimeout(() => toastEl.classList.remove('show'), isError ? 4000 : 2600);
   }
-  function post(url) {
-    return fetch(url, { method: 'POST', headers: { 'X-CSRFToken': csrf } })
+  function post(url, body) {
+    return fetch(url, { method: 'POST', headers: { 'X-CSRFToken': csrf, 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) })
       .then(r => r.json().catch(() => ({ success: false, error: 'Server error (' + r.status + ')' })));
   }
+
+  // Tabs (remembered in the URL so reload / back keeps the tab)
+  const tabs = document.querySelectorAll('[data-tab]');
+  function show(name) {
+    tabs.forEach(t => t.classList.toggle('on', t.dataset.tab === name));
+    document.querySelectorAll('[data-pane]').forEach(p => { p.hidden = p.dataset.pane !== name; });
+    const url = new URL(window.location.href);
+    url.searchParams.set('tab', name);
+    history.replaceState(null, '', url);
+  }
+  tabs.forEach(t => t.addEventListener('click', () => show(t.dataset.tab)));
+  show('{{ tab|escapejs }}');
+
+  // Search + status filter per pane
+  document.querySelectorAll('[data-pane]').forEach(pane => {
+    const search = pane.querySelector('[data-search]');
+    const status = pane.querySelector('[data-status]');
+    if (!search) return;
+    function apply() {
+      const q = (search.value || '').trim().toLowerCase();
+      const st = status.value;
+      let shown = 0;
+      pane.querySelectorAll('tbody tr').forEach(tr => {
+        const ok = (!q || tr.dataset.text.includes(q)) && (!st || tr.dataset.status.split(' ').includes(st));
+        tr.style.display = ok ? '' : 'none';
+        if (ok) shown++;
+      });
+      pane.querySelector('.no-match').style.display = shown ? 'none' : 'block';
+    }
+    search.addEventListener('input', apply);
+    status.addEventListener('change', apply);
+  });
 
   document.querySelectorAll('[data-delete]').forEach(btn => btn.addEventListener('click', () => {
     if (!confirm('Delete ' + btn.dataset.ref + '? This cannot be undone.')) return;
@@ -193,20 +376,21 @@
     });
   }));
 
-  const search = document.getElementById('search');
-  const statusFilter = document.getElementById('status-filter');
-  function applyFilter() {
-    const q = (search.value || '').trim().toLowerCase();
-    const st = statusFilter.value;
-    let shown = 0;
-    document.querySelectorAll('tbody tr').forEach(tr => {
-      const ok = (!q || tr.dataset.search.includes(q)) && (!st || tr.dataset.status === st);
-      tr.style.display = ok ? '' : 'none';
-      if (ok) shown++;
+  document.querySelectorAll('[data-inv-status]').forEach(btn => btn.addEventListener('click', () => {
+    const to = btn.dataset.statusTo, number = btn.dataset.number;
+    const body = { status: to };
+    if (to === 'PAID') {
+      const ref = prompt('Mark ' + number + ' as paid.\nPayment reference (UTR / transaction ID), optional:', '');
+      if (ref === null) return;
+      body.payment_ref = ref;
+    } else if (to === 'CANCELLED') {
+      if (!confirm('Cancel invoice ' + number + '? A cancelled invoice cannot be reopened.')) return;
+    }
+    post(btn.dataset.invStatus, body).then(res => {
+      if (!res.success) return toast(res.error || 'Update failed', true);
+      window.location.reload();
     });
-    document.getElementById('no-match').style.display = shown ? 'none' : '';
-  }
-  if (search) { search.addEventListener('input', applyFilter); statusFilter.addEventListener('change', applyFilter); }
+  }));
 })();
 </script>
 </body>

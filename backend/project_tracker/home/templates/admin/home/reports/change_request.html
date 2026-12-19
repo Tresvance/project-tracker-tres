@@ -1,0 +1,108 @@
+{% extends "admin/home/reports/base.html" %}
+{% load quote_tags %}
+{% block title %}Change Request {{ cr.ref }} — {{ cr.project.name }}{% endblock %}
+{% block toolbar_title %}Change request {{ cr.ref }}<small>{{ cr.project.name }} · {{ cr.client_name }}</small>{% endblock %}
+{% block toolbar_actions %}
+  <a class="tb-btn" href="{% url 'admin:home_changerequest_change' cr.pk %}">← Edit change request</a>
+  {% if quote %}<a class="tb-btn" href="{% url 'admin:quotation_print' quote.pk %}">Quotation {{ quote.ref }}</a>{% endif %}
+  {% if can_quote %}<a class="tb-btn" href="{% url 'admin:quotation_builder_new' %}?change_request={{ cr.pk }}">{% if cr.quotations.exists %}Open costing{% else %}Cost this change{% endif %}</a>{% endif %}
+{% endblock %}
+
+{% block document %}
+<h1 class="doc-title">Change Request</h1>
+<div class="doc-subtitle">{{ cr.display_title }}</div>
+<div class="meta">
+  <div><b>Client:</b> {{ cr.client_name }}</div>
+  <div><b>Project:</b> {{ cr.project.name }}</div>
+  <div><b>Change Request No:</b> {{ cr.ref }}</div>
+  <div><b>Request Date:</b> {{ cr.request_date|date:"d/m/Y" }}</div>
+  {% if cr.requested_by_contact %}<div><b>Requested By:</b> {{ cr.requested_by_contact }}</div>{% endif %}
+  <div><b>Target Completion:</b> {% if cr.target_completion_date %}{{ cr.target_completion_date|date:"d/m/Y" }}{% else %}To be confirmed{% endif %}</div>
+  <div><b>Billing:</b> {% if cr.is_free %}<span class="tag free">Free of charge</span>{% else %}Chargeable{% endif %}</div>
+</div>
+
+{% for s in sections %}
+<h2 class="sec">{{ forloop.counter }}. {{ s.title }}</h2>
+
+{% if s.key == "overview" %}
+  <p>{{ overview }}</p>
+
+{% elif s.key == "changes" %}
+  {% for it in items %}
+  <div class="item">
+    <span class="no">{{ forloop.parentloop.counter }}.{{ forloop.counter }}</span>
+    {% if it.text %}<b>{{ it.text }}</b>{% endif %}
+    {% if it.detail %}<div class="impl"><b>Implementation:</b> {{ it.detail }}</div>{% endif %}
+  </div>
+  {% empty %}
+  <p>No change points recorded.</p>
+  {% endfor %}
+
+{% elif s.key == "commercials" %}
+  {% if cr.is_free %}
+  <table class="grid">
+    <thead><tr><th class="sl">Sl.</th><th>Description</th><th class="r" style="width:32mm">Amount (Rs)</th></tr></thead>
+    <tbody>
+      <tr><td class="sl">1</td><td><div class="t">Implementation of the requested changes</div><div class="d">{{ items|length }} change point{{ items|length|pluralize }} as listed above{% if cr.billing_note %} — {{ cr.billing_note }}{% endif %}.</div></td><td class="r">Free</td></tr>
+      <tr class="total"><td colspan="2">TOTAL CHANGE REQUEST COST</td><td class="r">Rs. 0</td></tr>
+    </tbody>
+  </table>
+  <p class="strong-line">This change request is provided free of charge. No invoice will be raised for this work.</p>
+  {% elif quote %}
+  <p>As per quotation <b>{{ quote.ref }}</b> dated {{ quote.quote_date|date:"d/m/Y" }}:</p>
+  <table class="grid">
+    <thead><tr><th class="sl">Sl.</th><th>Description</th><th class="r" style="width:32mm">Price (Rs)</th></tr></thead>
+    <tbody>
+      {% for ln in price_lines %}
+      <tr><td class="sl">{{ forloop.counter }}</td><td><div class="t">{{ ln.name }}</div>{% for d in ln.desc %}<div class="d">{{ d|linebreaksbr }}</div>{% endfor %}</td><td class="r">{{ ln.price|inr }}</td></tr>
+      {% endfor %}
+      {% if c.discount %}<tr class="subtle"><td></td><td>Less: Discount</td><td class="r">− {{ c.discount|inr }}</td></tr>{% endif %}
+      {% if c.gst_amount %}<tr class="subtle"><td></td><td>GST @ {{ c.gst_pct|num }}%</td><td class="r">{{ c.gst_amount|inr }}</td></tr>{% endif %}
+      <tr class="total"><td colspan="2">TOTAL CHANGE REQUEST COST</td><td class="r">Rs. {{ c.grand_total|inr }}</td></tr>
+    </tbody>
+  </table>
+  <p class="strong-line">Total Amount: Rs. {{ c.grand_total|inr }} ({{ c.amount_in_words }})</p>
+  {% else %}
+  <p>The cost of this change request will be shared in a separate quotation for approval before work begins.{% if cr.estimated_hours %} Estimated effort: <b>{{ cr.estimated_hours|num }} hours</b>.{% endif %}</p>
+  {% endif %}
+
+{% elif s.key == "payment_terms" %}
+  <table class="grid">
+    <thead><tr><th class="sl">Stage</th><th>Milestone</th><th class="c" style="width:18mm">Share</th><th class="r" style="width:32mm">Amount (Rs)</th></tr></thead>
+    <tbody>
+      {% for st in c.schedule %}<tr><td class="sl">{{ forloop.counter }}</td><td><b>{{ st.name }}</b>{% if st.description %} — {{ st.description }}{% endif %}</td><td class="c">{{ st.share|num }}%</td><td class="r">{{ st.amount|inr }}</td></tr>{% endfor %}
+      <tr class="total"><td colspan="2">Total</td><td class="c">{{ c.schedule_share|num }}%</td><td class="r">{{ schedule_total|inr }}</td></tr>
+    </tbody>
+  </table>
+
+{% elif s.key == "timeline" %}
+  <p>{% if cr.target_completion_date %}The changes are planned for completion by <b>{{ cr.target_completion_date|date:"d/m/Y" }}</b>.{% else %}The completion date will be confirmed once this change request is approved.{% endif %}
+  Work begins after the client approves this change request{% if quote %} and the payment terms above are met{% endif %}. Any change outside the points listed above will be handled as a new change request.</p>
+
+{% elif s.key == "approval" %}
+  <p>Please review the requested changes and confirm your approval by signing below.</p>
+  <div class="sign">
+    <div>
+      <div class="who">For {{ cr.client_name }}</div>
+      <div class="space">{% if cr.client_approved_by %}<span>{{ cr.client_approved_by }}</span>{% endif %}</div>
+      <div class="line">Name &amp; signature{% if cr.client_approval_date %} · Approved on {{ cr.client_approval_date|date:"d/m/Y" }}{% else %} · Date{% endif %}</div>
+    </div>
+    <div>
+      <div class="who">For {{ co.name }}</div>
+      <div class="space"></div>
+      <div class="line">Authorised signatory</div>
+    </div>
+  </div>
+
+{% elif s.key == "payment_details" %}
+  <table class="kv">
+    <tbody>{% for label, value in bank_rows %}<tr><td>{{ label }}</td><td>{{ value }}</td></tr>{% endfor %}</tbody>
+  </table>
+{% endif %}
+{% endfor %}
+
+<div class="closing">
+  <p><b>Thank you for the opportunity to serve {{ cr.client_name }}.</b></p>
+  <p>We look forward to delivering these changes for {{ cr.project.name }}.</p>
+</div>
+{% endblock %}

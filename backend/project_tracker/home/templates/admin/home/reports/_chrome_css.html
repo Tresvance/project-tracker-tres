@@ -1,0 +1,72 @@
+<style>
+  /* Printable documents: dark screen around a white A4 sheet; prints as plain white pages.
+     Toolbar, sheet, letterhead and footer. Layout follows the Tresvance quotation format. */
+  :root { --brand: #06A3DA; --brand-light: #1ABCF8; --ink: #111; --muted: #4b4b4b; --rule: #000; --fill: #ececec; --fill-soft: #f6f6f6; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { background: #0b0e14; }
+  body {
+    font-family: Arial, "Liberation Sans", Helvetica, sans-serif; color: var(--ink);
+    font-size: 10.5pt; line-height: 1.45; -webkit-print-color-adjust: exact; print-color-adjust: exact;
+  }
+  .mono { font-family: "Courier New", "Liberation Mono", Courier, monospace; }
+
+  /* Screen toolbar */
+  .toolbar {
+    position: sticky; top: 0; z-index: 50; display: flex; justify-content: space-between; align-items: center; gap: 16px;
+    padding: 10px 24px; background: #0d1117; border-bottom: 1px solid #1f2733;
+    font-family: "DM Sans", -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  }
+  .tb-left { display: flex; align-items: center; gap: 14px; min-width: 0; }
+  .tb-logo { height: 20px; width: auto; display: block; }
+  .tb-sep { width: 1px; height: 22px; background: #2a3340; flex-shrink: 0; }
+  .tb-title { color: #e6edf3; font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tb-title small { color: #7d8a9b; font-weight: 500; margin-left: 6px; }
+  .tb-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+  .tb-btn {
+    font-family: inherit; font-size: 12px; font-weight: 600; line-height: 1.4; padding: 7px 14px; border-radius: 6px;
+    border: 1px solid #2a3340; background: #161b22; color: #c9d1d9; text-decoration: none; cursor: pointer; white-space: nowrap;
+  }
+  .tb-btn:hover { border-color: #3b4656; color: #fff; }
+  .tb-btn.primary { background: var(--brand-light); border-color: var(--brand-light); color: #031018; }
+  .tb-btn.primary:hover { background: #4dcbfa; border-color: #4dcbfa; color: #031018; }
+  .tb-note { font-size: 12px; color: #d29922; }
+
+  /* Sheet */
+  .sheet {
+    width: 210mm; min-height: 297mm; margin: 28px auto 48px; background: #fff; position: relative;
+    box-shadow: 0 12px 48px rgba(0, 0, 0, .6); padding: 14mm 16mm 9mm; display: flex; flex-direction: column;
+  }
+  .frame { width: 100%; border-collapse: collapse; flex: 1 0 auto; }
+  .frame > tbody > tr > td, .frame > tfoot > tr > td { padding: 0; border: 0; vertical-align: top; }
+  .frame-bottom { height: 0; }
+
+  /* Letterhead */
+  .lh { display: flex; justify-content: space-between; align-items: center; gap: 10mm; padding-bottom: 4mm; border-bottom: 1.2pt solid var(--rule); position: relative; }
+  .lh::after { content: ""; position: absolute; left: 0; bottom: -3.4pt; width: 34mm; height: 2.2pt; background: var(--brand); }
+  .lh-addr { font-family: "Courier New", "Liberation Mono", Courier, monospace; font-size: 9pt; line-height: 1.5; color: #1a1a1a; }
+  .lh-addr .name, .lh-addr .mail { font-weight: 700; }
+  .lh-logo { width: 62mm; height: auto; display: block; }
+
+  /* Footer: once at the bottom of the sheet on screen, on every page when printed */
+  .doc-foot { margin-top: 9mm; text-align: center; font-family: "Courier New", "Liberation Mono", Courier, monospace; font-size: 7.6pt; line-height: 1.5; color: #6b6b6b; }
+  .doc-foot img { height: 6.5mm; width: auto; margin-top: 1.6mm; }
+
+  .no-print a { color: #0b6aa2; }
+  .screen-link { font-family: "DM Sans", Arial, sans-serif; font-size: 11px; font-weight: 700; color: #0b6aa2; text-decoration: none; white-space: nowrap; }
+
+  @page {
+    size: A4; margin: 13mm 15mm 11mm;
+    @top-right { content: counter(page); font-family: Arial, sans-serif; font-size: 9pt; color: #444; }
+  }
+  @media print {
+    html, body { background: #fff; }
+    .toolbar, .no-print { display: none !important; }
+    .sheet { width: auto; min-height: 0; margin: 0; padding: 0; box-shadow: none; display: block; }
+    .frame-bottom { height: 22mm; }
+    .doc-foot { position: fixed; left: 0; right: 0; bottom: 0; margin: 0; background: #fff; }
+  }
+  @media screen and (max-width: 860px) {
+    .sheet { width: auto; min-height: 0; margin: 12px; padding: 18px; }
+    .toolbar { flex-wrap: wrap; padding: 10px 14px; }
+  }
+</style>

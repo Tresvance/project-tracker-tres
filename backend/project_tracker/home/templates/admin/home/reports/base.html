@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>{% block title %}{% endblock %} — {{ co.short_name }}</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+{% include "admin/home/reports/_report_css.html" %}
+{% block extra_style %}{% endblock %}
+</head>
+<body>
+
+<div class="toolbar">
+  <div class="tb-left">
+    <img class="tb-logo" src="{{ logo_light_url }}" alt="{{ co.short_name }}">
+    <span class="tb-sep"></span>
+    <span class="tb-title">{% block toolbar_title %}{% endblock %}</span>
+  </div>
+  <div class="tb-actions">
+    {% block toolbar_actions %}{% endblock %}
+    <button class="tb-btn primary" type="button" onclick="window.print()">Print / Save PDF</button>
+  </div>
+</div>
+
+<div class="sheet">
+  <table class="frame">
+    <tbody><tr><td>
+      {% include "admin/home/reports/_letterhead.html" %}
+      {% block document %}{% endblock %}
+    </td></tr></tbody>
+    <tfoot><tr><td><div class="frame-bottom"></div></td></tr></tfoot>
+  </table>
+  {% include "admin/home/reports/_doc_footer.html" %}
+</div>
+
+{% block scripts %}{% endblock %}
+</body>
+</html>
