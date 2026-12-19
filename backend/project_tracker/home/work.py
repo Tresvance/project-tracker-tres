@@ -156,7 +156,7 @@ def email_configured():
 @lru_cache(maxsize=1)
 def logo_data_uri():
     """The logo as a data: URI, so the task pages need nothing from /static/ and
-    only /api/work/ has to be reachable from outside the VPN."""
+    only /api/work/ has to be open to the internet."""
     return "data:image/png;base64," + base64.b64encode(_LOGO_FILE.read_bytes()).decode("ascii")
 
 
@@ -191,7 +191,6 @@ def build_task_email(assignment, *, sent_by=None, resend=False):
         "resend": resend,
         "assigned_by": task.assigned_by or COMPANY["name"],
         "logo_cid": LOGO_CID,
-        "needs_vpn": getattr(settings, "WORK_LINKS_NEED_VPN", False),
     }
     subject = f"{'Task updated' if resend else 'New task'}: {task.name} — {task.project.name}"
     text = render_to_string("work/email_task.txt", context)
