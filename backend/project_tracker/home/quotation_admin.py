@@ -499,6 +499,8 @@ class QuotationAdmin(admin.ModelAdmin):
             })
 
         invoices = list(Invoice.objects.select_related("quotation__change_request").order_by("-invoice_date", "-id"))
+        from .models import ProjectDocument
+        documents = list(ProjectDocument.objects.select_related("project").defer("extracted_text"))
         today = dt.today()
         chargeable = [q for q in quotes if not q.is_free]
         open_quotes = [q for q in chargeable if q.status in ("DRAFT", "SENT")]
@@ -520,7 +522,9 @@ class QuotationAdmin(admin.ModelAdmin):
             "cr_rows": cr_rows,
             "invoices": invoices,
             "today": today,
-            "tab": tab if tab in ("project", "cr", "invoices") else "project",
+            "tab": tab if tab in ("project", "cr", "invoices", "docs") else "project",
+            "documents": documents,
+            "can_upload": request.user.has_perm("home.add_projectdocument"),
             "stats": {
                 "count": len(quotes),
                 "pipeline_value": total(open_quotes, "grand_total"),

@@ -1,0 +1,11 @@
+{% extends "admin/change_form.html" %}
+{% block extrastyle %}
+{{ block.super }}
+<style>
+  /* Let the preview and the read tables use the full width of the form row. */
+  .field-preview .readonly, .field-summary_table .readonly, .field-stages_table .readonly,
+  .field-preview .flex-container, .field-summary_table .flex-container, .field-stages_table .flex-container { flex: 1 1 auto; width: 100%; }
+  .field-preview iframe { display: block; width: 100%; }
+  .doc-buttons a.button { text-decoration: none !important; display: inline-block; }
+</style>
+{% endblock %}

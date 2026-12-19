@@ -581,7 +581,10 @@ class Quotation(models.Model):
         from .branding import QUOTE_FIRST_NUMBER, QUOTE_PREFIX
         pattern = re.compile(r"^%s(\d+)$" % re.escape(QUOTE_PREFIX))
         last = QUOTE_FIRST_NUMBER - 1
-        for ref in cls.objects.filter(quote_ref__startswith=QUOTE_PREFIX).values_list("quote_ref", flat=True):
+        refs = list(cls.objects.filter(quote_ref__startswith=QUOTE_PREFIX).values_list("quote_ref", flat=True))
+        # Old quotations uploaded as PDF used numbers from the same series.
+        refs += ProjectDocument.objects.filter(reference__startswith=QUOTE_PREFIX).values_list("reference", flat=True)
+        for ref in refs:
             m = pattern.match(ref)
             if m:
                 last = max(last, int(m.group(1)))
@@ -805,4 +808,76 @@ class TaskWorkLog(models.Model):
     def save(self, *args, **kwargs):
         self.hours = self.hours_between(self.start_time, self.end_time)
         super().save(*args, **kwargs)
+
+
+# ── Uploaded project documents (old quotations, pricing, invoices) ───────────
+def _project_document_path(instance, filename):
+    """project_documents/<project id>/<year>/<random>-<safe name>.pdf (never served directly)."""
+    import secrets
+    from django.utils.text import get_valid_filename
+    stem = get_valid_filename(filename.rsplit(".", 1)[0])[:80] or "document"
+    return f"project_documents/{instance.project_id or 0}/{dt.today():%Y}/{secrets.token_hex(6)}-{stem}.pdf"
+
+
+class ProjectDocument(models.Model):
+    """A PDF stored with a project. The details are read from the PDF on upload and
+    can be corrected by hand (pdf_import.py)."""
+    TYPE_CHOICES = [
+        ("QUOTATION", "Quotation"),
+        ("PRICING", "Pricing / estimate"),
+        ("INVOICE", "Invoice"),
+        ("OTHER", "Other document"),
+    ]
+    READ_CHOICES = [
+        ("FULL", "Details read"),
+        ("PARTIAL", "Partly read"),
+        ("NO_TEXT", "No text (scanned)"),
+    ]
+
+    project = models.ForeignKey(Project, on_delete=models.PROTECT, related_name="documents")
+    doc_type = models.CharField("Type", max_length=20, choices=TYPE_CHOICES, default="QUOTATION")
+    file = models.FileField("PDF file", upload_to=_project_document_path, max_length=255)
+    original_name = models.CharField(max_length=255, editable=False)
+    file_size = models.PositiveIntegerField(default=0, editable=False)
+    page_count = models.PositiveIntegerField(default=0, editable=False)
+
+    # Read from the PDF on upload; editable
+    title = models.CharField(max_length=200, blank=True)
+    reference = models.CharField("Ref / number", max_length=60, blank=True)
+    client_name = models.CharField(max_length=200, blank=True)
+    document_date = models.DateField("Date", null=True, blank=True)
+    currency = models.CharField(max_length=10, blank=True, default="INR")
+    total_amount = models.DecimalField(max_digits=14, decimal_places=2, null=True, blank=True)
+    line_items = models.JSONField(default=list, blank=True, help_text="[{name, description, amount}]")
+    payment_stages = models.JSONField(default=list, blank=True, help_text="[{name, description, share, amount}]")
+    notes = models.TextField(blank=True)
+
+    extracted_text = models.TextField(blank=True, editable=False)
+    read_status = models.CharField(max_length=10, choices=READ_CHOICES, blank=True, editable=False)
+    uploaded_by = models.CharField(max_length=150, blank=True, editable=False)
+    uploaded_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-document_date", "-uploaded_at"]
+        verbose_name = "Project document"
+        verbose_name_plural = "Project documents"
+        indexes = [models.Index(fields=["project", "doc_type"])]
+
+    def __str__(self):
+        return self.title or self.reference or self.original_name or f"Document {self.pk}"
+
+    @property
+    def display_name(self):
+        return self.title or self.original_name or f"Document {self.pk}"
+
+
+def _delete_document_file(sender, instance, **kwargs):
+    """Remove the PDF from disk when its record is deleted (also for bulk deletes)."""
+    if instance.file:
+        instance.file.delete(save=False)
+
+
+models.signals.post_delete.connect(_delete_document_file, sender=ProjectDocument,
+                                   dispatch_uid="project_document_delete_file")
 

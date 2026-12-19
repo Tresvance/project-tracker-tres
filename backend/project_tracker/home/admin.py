@@ -92,7 +92,22 @@ class ProjectAdmin(admin.ModelAdmin):
         }),
     )
 
+    readonly_fields = ('documents_panel',)
     actions = ['sync_github_commits']
+
+    def get_fieldsets(self, request, obj=None):
+        fieldsets = list(super().get_fieldsets(request, obj))
+        if obj is not None:  # documents need a saved project
+            fieldsets.insert(1, ('Quotations & documents', {
+                'fields': ('documents_panel',),
+                'description': 'Old quotations, pricing sheets and invoices stored with this project (PDF).',
+            }))
+        return fieldsets
+
+    @admin.display(description='Documents')
+    def documents_panel(self, obj):
+        from .document_admin import project_documents_panel
+        return project_documents_panel(obj)
 
     def sync_github_commits(self, request, queryset):
         from django.contrib import messages
@@ -1243,6 +1258,8 @@ class ChangeRequestAdmin(admin.ModelAdmin):
 from . import quotation_admin  # noqa: E402,F401
 # Tasks emailed to developers and their task timesheets (registers Task, Developer, TaskWorkLog)
 from . import work_admin  # noqa: E402,F401
+# PDFs stored with a project: old quotations, pricing, invoices (registers ProjectDocument)
+from . import document_admin  # noqa: E402,F401
 
 admin.site.site_header = "Tresvance Softwares Admin"
 # "View site" in the admin header opens the public Projects page (the React frontend at "/").

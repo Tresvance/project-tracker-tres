@@ -190,3 +190,8 @@ DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL", "Tresvance Softwares <
 WORK_TIME_ZONE = os.environ.get("WORK_TIME_ZONE", "Asia/Kolkata")  # "today" and times on the task pages
 WORK_LOG_DAYS_BACK = int(os.environ.get("WORK_LOG_DAYS_BACK", "31"))  # oldest date a developer can log
 WORK_LOG_EDIT_HOURS = int(os.environ.get("WORK_LOG_EDIT_HOURS", "48"))  # developers can delete their entry for this long
+
+# Uploaded files (project PDFs). They are opened through the admin only, never served as /media/.
+MEDIA_ROOT = Path(os.environ.get("MEDIA_ROOT", BASE_DIR / "media"))
+MEDIA_URL = "/media/"
+DOCUMENT_MAX_MB = int(os.environ.get("DOCUMENT_MAX_MB", "25"))  # largest PDF that can be uploaded

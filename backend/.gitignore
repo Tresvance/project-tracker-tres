@@ -17,3 +17,6 @@ venv
 # IDE
 .vscode/
 .idea/
+
+# Uploaded project documents (PDFs) live here on the server; never commit them.
+project_tracker/media/

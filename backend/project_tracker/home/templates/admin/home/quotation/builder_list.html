@@ -40,6 +40,11 @@
   .profit { color: var(--accent); font-weight: 700; font-variant-numeric: tabular-nums; }
   .loss { color: var(--danger); }
   .warn { color: var(--warning); }
+  .st-QUOTATION, .st-PARTIAL { background: var(--info-bg); color: var(--info); border-color: var(--info-border); }
+  .st-PRICING { background: var(--violet-bg); color: var(--violet); border-color: var(--violet-border); }
+  .st-INVOICE, .st-FULL { background: var(--accent-bg); color: var(--accent); border-color: var(--accent-border); }
+  .st-OTHER { background: var(--bg-alt); color: var(--text-muted); border-color: var(--border); }
+  .st-NO_TEXT { background: var(--warning-bg); color: var(--warning); border-color: var(--warning-border); }
   .actions { display: flex; gap: 4px; justify-content: flex-end; flex-wrap: nowrap; }
   .empty { padding: 48px 20px; text-align: center; color: var(--text-dim); }
   .empty h3 { color: var(--text-main); font-size: 16px; margin-bottom: 6px; }
@@ -108,6 +113,7 @@
       <button type="button" data-tab="project" role="tab">Project quotations <span class="count">{{ quotes|length }}</span></button>
       <button type="button" data-tab="cr" role="tab">Change requests <span class="count">{{ cr_rows|length }}</span></button>
       <button type="button" data-tab="invoices" role="tab">Invoices <span class="count">{{ invoices|length }}</span></button>
+      <button type="button" data-tab="docs" role="tab">Uploaded PDFs <span class="count">{{ documents|length }}</span></button>
     </nav>
 
     <!-- Project quotations -->
@@ -304,6 +310,63 @@
       <div class="empty">
         <h3>No invoices yet</h3>
         <p>Open an accepted quotation and use <b>Billing &amp; invoices</b> to invoice a payment stage.</p>
+      </div>
+      {% endif %}
+    </section>
+
+    <!-- Uploaded PDFs (old quotations, pricing, invoices stored with a project) -->
+    <section class="pane" data-pane="docs" hidden>
+      <div class="table-head">
+        <div><h2>Uploaded PDFs</h2><p>Old quotations, pricing sheets and invoices stored with each project. Details are read from the PDF.</p></div>
+        <div class="filters">
+          {% if documents %}
+          <input type="text" data-search placeholder="Search ref, client, project, file…" autocomplete="off">
+          <select data-status>
+            <option value="">All types</option>
+            <option value="QUOTATION">Quotations</option>
+            <option value="PRICING">Pricing / estimates</option>
+            <option value="INVOICE">Invoices</option>
+            <option value="OTHER">Other</option>
+          </select>
+          {% endif %}
+          {% if can_upload %}<a class="btn btn-accent" href="{% url 'admin:home_projectdocument_add' %}" style="white-space:nowrap">+ Upload PDF</a>{% endif %}
+        </div>
+      </div>
+      {% if documents %}
+      <div style="overflow-x:auto">
+      <table>
+        <thead>
+          <tr><th>Ref</th><th>Document / Project</th><th>Type</th><th class="r">Total</th><th>Date</th><th>Read</th><th class="r">Actions</th></tr>
+        </thead>
+        <tbody>
+          {% for d in documents %}
+          <tr data-status="{{ d.doc_type }}" data-text="{{ d.reference|lower }} {{ d.title|lower }} {{ d.client_name|lower }} {{ d.project.name|lower }} {{ d.original_name|lower }}">
+            <td><a class="ref" href="{% url 'admin:home_projectdocument_change' d.pk %}">{{ d.reference|default:"—" }}</a></td>
+            <td>
+              <div class="client">{{ d.display_name }}</div>
+              <div class="sub">{{ d.project.name }}{% if d.client_name %} · {{ d.client_name }}{% endif %} · {{ d.original_name }}</div>
+            </td>
+            <td><span class="badge st-{{ d.doc_type }}"><span class="dot"></span>{{ d.get_doc_type_display }}</span></td>
+            <td class="r money">{% if d.total_amount is None %}<span class="sub">—</span>{% elif d.currency == "INR" or not d.currency %}₹{{ d.total_amount|inr }}{% else %}{{ d.currency }} {{ d.total_amount|inr }}{% endif %}</td>
+            <td class="sub" style="white-space:nowrap">{{ d.document_date|date:"d M Y"|default:"—" }}</td>
+            <td>{% if d.read_status %}<span class="badge st-{{ d.read_status }}">{{ d.get_read_status_display }}</span>{% endif %}</td>
+            <td>
+              <div class="actions">
+                <a class="btn btn-sm btn-secondary" href="{% url 'admin:home_projectdocument_pdf' d.pk %}" target="_blank" rel="noopener">Open PDF</a>
+                <a class="btn btn-sm btn-ghost" href="{% url 'admin:home_projectdocument_change' d.pk %}">Details</a>
+              </div>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      </div>
+      <div class="empty no-match">No documents match your search.</div>
+      {% else %}
+      <div class="empty">
+        <h3>No PDFs uploaded yet</h3>
+        <p>Upload old quotations, pricing sheets or invoices for a project. The reference, date, client, total, summary lines and payment stages are read from the PDF.</p>
+        {% if can_upload %}<a class="btn btn-accent" href="{% url 'admin:home_projectdocument_add' %}">+ Upload first PDF</a>{% endif %}
       </div>
       {% endif %}
     </section>

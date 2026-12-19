@@ -10,3 +10,5 @@ tzdata==2025.3
 paramiko
 requests
 python-dateutil
+# Reads uploaded project PDFs (old quotations, pricing, invoices).
+pypdf>=6,<8
