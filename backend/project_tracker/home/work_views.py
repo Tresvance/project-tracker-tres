@@ -23,9 +23,13 @@ DESCRIPTION_MIN, DESCRIPTION_MAX = 5, 4000
 
 
 def _private(response):
-    """Task pages hold a secret link: keep them out of caches, search engines and Referer headers."""
+    """Task pages hold a secret link: keep them out of caches, search engines and other sites' Referer headers.
+
+    "same-origin", not "no-referrer": under no-referrer browsers send "Origin: null" on form posts,
+    which fails Django's CSRF origin check.
+    """
     response["X-Robots-Tag"] = "noindex, nofollow"
-    response["Referrer-Policy"] = "no-referrer"
+    response["Referrer-Policy"] = "same-origin"
     return response
 
 
