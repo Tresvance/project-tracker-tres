@@ -243,7 +243,7 @@ class ProjectAdmin(admin.ModelAdmin):
 
     def total_timesheets(self, obj):
         return obj.timesheets.count()
-    total_timesheets.short_description = 'Timesheets'
+    total_timesheets.short_description = 'GitHub Timesheets'
 
     def total_hours_logged(self, obj):
         r = obj.timesheets.aggregate(total=Sum('total_hours'))

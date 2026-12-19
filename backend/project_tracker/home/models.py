@@ -216,6 +216,8 @@ class Timesheet(models.Model):
 
     class Meta:
         ordering = ["-date", "-submitted_at"]
+        verbose_name = "GitHub Timesheet"
+        verbose_name_plural = "GitHub Timesheets"
 
 
 class TimesheetTask(models.Model):
