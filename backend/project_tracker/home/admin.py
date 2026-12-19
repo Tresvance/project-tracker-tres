@@ -61,11 +61,12 @@ class ProjectAdmin(admin.ModelAdmin):
     form = ProjectAdminForm
     inlines = [ProjectLinkInline, DeployScriptInline]
     change_list_template = "admin/home/project/change_list.html"
-    list_display = ('name', 'mode', 'version', 'hourly_rate_display', 'total_timesheets', 'total_hours_logged', 'total_billed', 'active_script_display', 'report_buttons')
-    list_filter = ('mode',)
+    list_display = ('name', 'is_visible_in_list', 'mode', 'version', 'hourly_rate_display', 'total_timesheets', 'total_hours_logged', 'total_billed', 'active_script_display', 'report_buttons')
+    list_editable = ('is_visible_in_list',)
+    list_filter = ('is_visible_in_list', 'mode')
     search_fields = ('name', 'remarks')
     fieldsets = (
-        ('Project Info', {'fields': ('name', 'mode', 'version', 'url', 'remarks')}),
+        ('Project Info', {'fields': ('name', 'is_visible_in_list', 'mode', 'version', 'url', 'remarks')}),
         ('Billing Rate', {
             'fields': ('hourly_rate',),
             'description': 'Set the hourly rate (₹) for this project. Employees will NOT see this rate.'
@@ -1542,8 +1543,8 @@ body{{font-family:'DM Sans',sans-serif;background:#fff;color:#111;font-size:13px
 from . import quotation_admin  # noqa: E402,F401
 
 admin.site.site_header = "Tresvance Softwares Admin"
-# No "View site" link in the admin header: there is no public site, "/" just redirects here.
-admin.site.site_url = None
+# "View site" in the admin header opens the public Projects page (the React frontend at "/").
+admin.site.site_url = "/"
 
 admin.site.site_title = "Tresvance Admin Portal"
 admin.site.index_title = "Project Tracker Admin"

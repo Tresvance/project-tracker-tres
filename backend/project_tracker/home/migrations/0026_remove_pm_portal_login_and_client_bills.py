@@ -1,6 +1,5 @@
 """
-Remove the PM portal login (AdminLogin), client / platform bills (ClientBill)
-and the frontend-only "Visible in Project List" flag.
+Remove the PM portal login (AdminLogin) and client / platform bills (ClientBill).
 
 Before AdminLogin is dropped, the Django staff accounts that the old PM login
 backend created automatically (username = the PM user's email) are deactivated
@@ -39,5 +38,4 @@ class Migration(migrations.Migration):
         migrations.RunPython(deactivate_pm_accounts, migrations.RunPython.noop),
         migrations.DeleteModel(name="AdminLogin"),
         migrations.DeleteModel(name="ClientBill"),
-        migrations.RemoveField(model_name="project", name="is_visible_in_list"),
     ]

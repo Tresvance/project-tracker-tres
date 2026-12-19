@@ -6,10 +6,36 @@ from rest_framework import status
 from rest_framework.decorators import api_view, authentication_classes, permission_classes
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
+from django.db.models import Prefetch
 import requests
 import re
 
-from .models import Project, Timesheet, TimesheetTask
+from .models import Project, ProjectLink, Timesheet, TimesheetTask
+
+
+@api_view(['GET'])
+@authentication_classes([])
+@permission_classes([AllowAny])
+def public_projects(request):
+    """Projects for the public Projects page (React frontend).
+
+    Read-only. Only projects ticked "Visible in Project List" are returned,
+    with just what the page shows: no rates, repos or deploy commands.
+    """
+    projects = Project.objects.filter(is_visible_in_list=True).prefetch_related(
+        Prefetch("project_links", queryset=ProjectLink.objects.order_by("id"))
+    )
+    data = []
+    for p in projects:
+        links = [
+            {"title": l.title, "url": l.url, "env": l.env, "note": l.remarks, "remarks": l.remarks}
+            for l in p.project_links.all()
+        ] or (p.links if isinstance(p.links, list) else [])
+        data.append({
+            "id": p.id, "name": p.name, "mode": p.mode, "version": p.version,
+            "url": p.url, "links": links, "remarks": p.remarks,
+        })
+    return Response(data)
 
 
 def _parse_time_from_message(message: str) -> float:
