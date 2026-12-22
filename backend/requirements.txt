@@ -12,3 +12,5 @@ requests
 python-dateutil
 # Reads uploaded project PDFs (old quotations, pricing, invoices).
 pypdf>=6,<8
+# Makes the change request PDF that is attached when sharing on WhatsApp.
+reportlab>=4.2,<5

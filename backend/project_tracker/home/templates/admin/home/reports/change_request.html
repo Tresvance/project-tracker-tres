@@ -33,6 +33,8 @@
   .wa-step textarea:focus { outline: none; border-color: #1abcf8; box-shadow: 0 0 0 3px rgba(26, 188, 248, .18); }
   .wa-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
   .wa-ok { color: #3fb950; font-size: 12.5px; }
+  .wa-box a.tb-btn { color: #c9d1d9; }
+  .wa-box a.tb-btn:hover { color: #fff; }
 </style>
 {% endblock %}
 
@@ -126,20 +128,28 @@
   <div class="wa-box">
     <div class="wa-head"><h2 id="wa-title">Share {{ cr.ref }} on WhatsApp</h2><button class="wa-x" type="button" id="wa-close" aria-label="Close">×</button></div>
     <div class="wa-step"><span class="wa-n">1</span><div>
-      <b>Save the PDF</b>
-      <p>In the print window choose <b>Save as PDF</b>. It's named <code>{{ pdf_name }}.pdf</code>.</p>
-      <button class="tb-btn primary" type="button" id="wa-pdf">Save PDF</button>
-    </div></div>
-    <div class="wa-step"><span class="wa-n">2</span><div>
       <b>Check the message</b>
       <p>Edit it here if you like. Text between *stars* shows in bold on WhatsApp.</p>
       <textarea id="wa-text" aria-label="WhatsApp message" spellcheck="true">{{ wa_message }}</textarea>
     </div></div>
+    <div class="wa-step"><span class="wa-n">2</span><div>
+      <b>Send it with the PDF attached</b>
+      <div id="wa-share-box">
+        <p>Opens your computer's share window: choose <b>WhatsApp</b>, then the client's group. The PDF <code>{{ pdf_name }}.pdf</code> goes with the message.
+          This needs the WhatsApp app (WhatsApp for Windows from the Microsoft Store, or WhatsApp on a phone). WhatsApp Web in a browser tab can't receive files this way.</p>
+        <div class="wa-row">
+          <button class="tb-btn wa" type="button" id="wa-share" disabled>Preparing the PDF…</button>
+          <span class="wa-ok" id="wa-share-note" hidden></span>
+        </div>
+      </div>
+      <p id="wa-share-none" hidden>This browser can't pass files to other apps. Use WhatsApp Web below and attach the PDF there.</p>
+    </div></div>
     <div class="wa-step"><span class="wa-n">3</span><div>
-      <b>Send it</b>
-      <p>WhatsApp opens with the message ready. Pick the client's group, then drag the saved PDF into the chat (or attach it with the + button) and press send.</p>
+      <b>Or use WhatsApp Web</b>
+      <p>WhatsApp Web doesn't take files from other websites: download the PDF, open WhatsApp Web (the message is filled in), pick the group and drag the PDF into the chat.</p>
       <div class="wa-row">
-        <button class="tb-btn wa" type="button" id="wa-send">Open WhatsApp</button>
+        <a class="tb-btn" id="wa-download" href="{% url 'admin:changerequest_report_pdf' cr.pk %}?download=1" download="{{ pdf_name }}.pdf">Download PDF</a>
+        <button class="tb-btn" type="button" id="wa-send">Open WhatsApp Web</button>
         <button class="tb-btn" type="button" id="wa-copy">Copy message</button>
         <span class="wa-ok" id="wa-copied" hidden>Copied</span>
       </div>
@@ -149,40 +159,77 @@
 <script>
 (function () {
   var dialog = document.getElementById("wa-dialog"), text = document.getElementById("wa-text"),
-      opener = document.getElementById("wa-open"), copied = document.getElementById("wa-copied");
-  var pdfName = "{{ pdf_name|escapejs }}";
+      opener = document.getElementById("wa-open"), shareBtn = document.getElementById("wa-share"),
+      shareNote = document.getElementById("wa-share-note");
+  var pdfUrl = "{% url 'admin:changerequest_report_pdf' cr.pk %}", pdfFile = "{{ pdf_name|escapejs }}.pdf";
   var phone = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+  var file = null, loading = null;
 
-  function show() { dialog.hidden = false; document.getElementById("wa-pdf").focus(); }
+  function canShareFiles(f) {
+    try { return !!(navigator.share && navigator.canShare && navigator.canShare({ files: [f] })); }
+    catch (e) { return false; }
+  }
+  function copyText(done) {
+    function fallback() { text.focus(); text.select(); try { document.execCommand("copy"); } catch (e) {} if (done) done(); }
+    if (navigator.clipboard && window.isSecureContext) {
+      navigator.clipboard.writeText(text.value).then(done || function () {}, fallback);
+    } else {
+      fallback();
+    }
+  }
+  function note(msg, bad) { shareNote.hidden = false; shareNote.textContent = msg; shareNote.style.color = bad ? "#f85149" : ""; }
+
+  // Make the PDF when the window opens, so the share window opens straight from the click.
+  function loadPdf() {
+    if (loading) return loading;
+    if (!canShareFiles(new File([""], "test.pdf", { type: "application/pdf" }))) {
+      document.getElementById("wa-share-box").hidden = true;
+      document.getElementById("wa-share-none").hidden = false;
+      return (loading = Promise.resolve(null));
+    }
+    loading = fetch(pdfUrl, { credentials: "same-origin" }).then(function (r) {
+      if (!r.ok) throw new Error("the server answered " + r.status);
+      return r.blob();
+    }).then(function (blob) {
+      file = new File([blob], pdfFile, { type: "application/pdf" });
+      shareBtn.disabled = false;
+      shareBtn.textContent = "Share PDF + message";
+      return file;
+    }).catch(function (err) {
+      shareBtn.textContent = "PDF not available";
+      note("Couldn't make the PDF (" + err.message + "). Use WhatsApp Web below.", true);
+      loading = null;
+    });
+    return loading;
+  }
+
+  function show() { dialog.hidden = false; text.focus(); loadPdf(); }
   function hide() { dialog.hidden = true; opener.focus(); }
   opener.addEventListener("click", show);
   document.getElementById("wa-close").addEventListener("click", hide);
   dialog.addEventListener("click", function (e) { if (e.target === dialog) hide(); });
   document.addEventListener("keydown", function (e) { if (e.key === "Escape" && !dialog.hidden) hide(); });
 
-  // The browser names the saved PDF after the page title.
-  document.getElementById("wa-pdf").addEventListener("click", function () {
-    var title = document.title;
-    document.title = pdfName;
-    window.addEventListener("afterprint", function () { document.title = title; }, { once: true });
-    window.print();
-    document.title = title;
+  shareBtn.addEventListener("click", function () {
+    if (!file) return;
+    copyText();  // some apps drop the text when a file is shared: then paste it with Ctrl+V
+    navigator.share({ files: [file], text: text.value, title: pdfFile }).then(function () {
+      note("Shared. If the message is missing in WhatsApp, paste it (it's copied).");
+    }).catch(function (err) {
+      if (err && err.name === "AbortError") return;
+      note("Couldn't open the share window (" + (err && err.message || err) + "). Use WhatsApp Web below.", true);
+    });
   });
 
-  // A WhatsApp link can carry text only, so the PDF is attached by hand in the chat.
+  // A WhatsApp link can carry text only.
   document.getElementById("wa-send").addEventListener("click", function () {
     var base = phone ? "https://wa.me/?text=" : "https://web.whatsapp.com/send?text=";
     window.open(base + encodeURIComponent(text.value), "_blank", "noopener");
   });
 
   document.getElementById("wa-copy").addEventListener("click", function () {
-    function done() { copied.hidden = false; setTimeout(function () { copied.hidden = true; }, 2000); }
-    function fallback() { text.focus(); text.select(); document.execCommand("copy"); done(); }
-    if (navigator.clipboard && window.isSecureContext) {
-      navigator.clipboard.writeText(text.value).then(done, fallback);
-    } else {
-      fallback();
-    }
+    var copied = document.getElementById("wa-copied");
+    copyText(function () { copied.hidden = false; setTimeout(function () { copied.hidden = true; }, 2000); });
   });
 })();
 </script>

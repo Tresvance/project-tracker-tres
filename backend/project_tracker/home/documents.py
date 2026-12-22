@@ -183,6 +183,12 @@ def change_request_items(cr):
     return items
 
 
+def change_request_pdf_name(cr):
+    """'TRES-CR-0024 VENADFIN Change Request' (no characters Windows refuses in file names)."""
+    name = re.sub(r'[\\/:*?"<>|\x00-\x1f]+', " ", f"{cr.ref} {cr.client_name} Change Request")
+    return re.sub(r"\s+", " ", name).strip()[:150]
+
+
 WA_MAX_POINTS = 6      # changes listed in the WhatsApp message; the rest are in the PDF
 WA_POINT_CHARS = 120
 
@@ -263,7 +269,7 @@ def change_request_report(cr):
         "bank_rows": bank_details() if quote else [],
         "generated": dt.today(),
         "wa_message": change_request_whatsapp(cr, items, quote, c),
-        "pdf_name": f"{cr.ref} {cr.client_name} Change Request",
+        "pdf_name": change_request_pdf_name(cr),
     }
 
 

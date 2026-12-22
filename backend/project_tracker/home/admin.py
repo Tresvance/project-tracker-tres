@@ -1204,6 +1204,7 @@ class ChangeRequestAdmin(admin.ModelAdmin):
         urls = super().get_urls()
         custom = [
             path('<int:cr_id>/report/', self.admin_site.admin_view(self.change_request_client_report), name='changerequest_client_report'),
+            path('<int:cr_id>/report.pdf', self.admin_site.admin_view(self.change_request_report_pdf), name='changerequest_report_pdf'),
             path('<int:cr_id>/make-tasks/', self.admin_site.admin_view(self.make_tasks), name='changerequest_make_tasks'),
         ]
         return custom + urls
@@ -1284,6 +1285,23 @@ class ChangeRequestAdmin(admin.ModelAdmin):
             'can_quote': request.user.has_perm('home.add_quotation'),
         }
         return TemplateResponse(request, "admin/home/reports/change_request.html", ctx)
+
+    def change_request_report_pdf(self, request, cr_id):
+        """The client report as a PDF file (attached when sharing on WhatsApp). ?download=1 saves it."""
+        import io
+        from django.http import FileResponse
+        from .cr_pdf import change_request_pdf, filename  # ReportLab is only loaded when a PDF is made
+
+        cr = ChangeRequest.objects.select_related('project').filter(pk=cr_id).first()
+        if not cr:
+            return HttpResponse("Change Request not found.", status=404)
+        if not self.has_view_permission(request, cr):
+            raise PermissionDenied
+        response = FileResponse(io.BytesIO(change_request_pdf(cr)), content_type='application/pdf',
+                                as_attachment=request.GET.get('download') == '1', filename=filename(cr))
+        response['Cache-Control'] = 'private, no-store'
+        response['X-Content-Type-Options'] = 'nosniff'
+        return response
 
 
 # Project Estimator & Quotation screens (registers QuotationAdmin)
