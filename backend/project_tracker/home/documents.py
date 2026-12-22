@@ -5,6 +5,7 @@ Templates live in templates/admin/home/reports/.
 """
 import re
 from datetime import date as dt
+from datetime import timedelta
 
 from .branding import COMPANY, bank_details, brand_context
 from .quotation_calc import _r2, rupees_in_words
@@ -185,8 +186,7 @@ def change_request_items(cr):
 
 def change_request_pdf_name(cr):
     """'TRES-CR-0024 VENADFIN Change Request' (no characters Windows refuses in file names)."""
-    name = re.sub(r'[\\/:*?"<>|\x00-\x1f]+', " ", f"{cr.ref} {cr.client_name} Change Request")
-    return re.sub(r"\s+", " ", name).strip()[:150]
+    return safe_file_name(f"{cr.ref} {cr.client_name} Change Request")
 
 
 WA_MAX_POINTS = 6      # changes listed in the WhatsApp message; the rest are in the PDF
@@ -271,6 +271,119 @@ def change_request_report(cr):
         "wa_message": change_request_whatsapp(cr, items, quote, c),
         "pdf_name": change_request_pdf_name(cr),
     }
+
+
+def plain_message(message):
+    """A WhatsApp message for email: the *bold* markers taken out."""
+    return re.sub(r"\*([^*\n]+)\*", r"\1", message)
+
+
+def change_request_email_subject(cr):
+    return f"Change request {cr.ref}: {cr.display_title} | {cr.project.name}"[:200]
+
+
+def safe_file_name(name):
+    """A file name without characters Windows refuses (no extension added)."""
+    name = re.sub(r'[\\/:*?"<>|\x00-\x1f]+', " ", name)
+    return re.sub(r"\s+", " ", name).strip()[:150]
+
+
+# ── Monthly change request statement (payment request) ───────────────────────
+def _statement_row(cr):
+    """Amount, received and balance of one change request. amount is None while it isn't quoted."""
+    quotes = [q for q in cr.quotations.all() if q.status != "REJECTED"]
+    quote = max(quotes, key=lambda q: (q.quote_date, q.pk)) if quotes else None
+    paid = _r2(sum(float(i.total) for q in cr.quotations.all() for i in q.invoices.all() if i.status == "PAID"))
+    if cr.is_free:
+        amount = 0.0
+    elif quote and quote.grand_total:
+        amount = _r2(float(quote.grand_total))
+    else:
+        amount = None
+    balance = _r2(max((amount or 0) - paid, 0)) if amount is not None else 0.0
+    return {"cr": cr, "quote": quote, "amount": amount, "paid": paid, "balance": balance,
+            "changes": len(parse_points(cr.description)) or (1 if cr.description.strip() else 0)}
+
+
+def statement_ref(project, start):
+    return f"TRES-CRS-{start:%Y%m}-{project.pk:03d}"
+
+
+def change_request_statement(project, year, month, include_earlier=True, include_drafts=False):
+    """Context for a project's monthly change request statement: the change requests requested in the
+    month, the earlier ones not fully paid, and the amount due (templates/admin/home/reports/cr_statement.html)."""
+    start = dt(year, month, 1)
+    end = (start + timedelta(days=32)).replace(day=1) - timedelta(days=1)
+    left_out = ["Rejected"] + ([] if include_drafts else ["Draft"])
+    crs = (project.change_requests.exclude(status__in=left_out)
+           .prefetch_related("quotations__invoices").order_by("request_date", "id"))
+    rows = [_statement_row(cr) for cr in crs.filter(request_date__range=(start, end))]
+    earlier = []
+    if include_earlier:
+        earlier = [row for row in (_statement_row(cr) for cr in crs.filter(request_date__lt=start)) if row["balance"] > 0]
+
+    month_total = _r2(sum(row["amount"] or 0 for row in rows))
+    month_paid = _r2(sum(row["paid"] for row in rows))
+    month_due = _r2(sum(row["balance"] for row in rows))
+    earlier_due = _r2(sum(row["balance"] for row in earlier))
+    total_due = _r2(month_due + earlier_due)
+    latest = project.change_requests.order_by("-request_date", "-id")
+    client_name = next((cr.client_name for cr in latest if cr.client_name), project.name)
+    client_email = next((cr.client_email for cr in latest if cr.client_email), "")
+    ref = statement_ref(project, start)
+    period = f"{start:%B %Y}"
+
+    sections = [("month", f"Change Requests in {period}")]
+    if earlier:
+        sections.append(("earlier", "Earlier Change Requests Not Yet Paid"))
+    sections.append(("summary", "Payment Summary"))
+    if total_due > 0:
+        sections.append(("payment_details", "Payment Details"))
+    ctx = {
+        **base_context(f"{client_name.upper()} CHANGE REQUEST STATEMENT {ref} | {period.upper()} | CONFIDENTIAL"),
+        "project": project, "client_name": client_name, "client_email": client_email,
+        "ref": ref, "start": start, "end": end, "period": period,
+        "rows": rows, "earlier": earlier, "unquoted": [row for row in rows if row["amount"] is None],
+        "month_total": month_total, "month_paid": month_paid, "month_due": month_due,
+        "earlier_paid": _r2(sum(row["paid"] for row in earlier)),
+        "earlier_total": _r2(sum(row["amount"] or 0 for row in earlier)),
+        "earlier_due": earlier_due, "total_due": total_due,
+        "total_due_words": rupees_in_words(total_due) if total_due > 0 else "",
+        "sections": [{"key": k, "title": t} for k, t in sections],
+        "bank_rows": bank_details() if total_due > 0 else [],
+        "include_earlier": include_earlier, "include_drafts": include_drafts,
+        "generated": dt.today(),
+        "pdf_name": safe_file_name(f"{ref} {client_name} Change Request Statement {start:%b %Y}"),
+    }
+    ctx["wa_message"] = statement_whatsapp(ctx)
+    ctx["email_subject"] = f"Change request statement, {period} | {project.name}"[:200]
+    return ctx
+
+
+def statement_whatsapp(ctx):
+    """Short message sent with the monthly statement PDF."""
+    from .templatetags.quote_tags import inr
+    period = ctx["period"]
+    lines = [f"Hello {ctx['client_name']} team,", "",
+             f"Please find attached the change request statement for *{ctx['project'].name}*, *{period}*.", ""]
+    count = len(ctx["rows"])
+    if count:
+        total = f" (Rs. {inr(ctx['month_total'])})" if ctx["month_total"] else ""
+        lines.append(f"Change requests in {period}: {count}{total}")
+    else:
+        lines.append(f"No new change requests in {period}.")
+    if ctx["month_paid"]:
+        lines.append(f"Received: Rs. {inr(ctx['month_paid'])}")
+    if ctx["earlier_due"]:
+        lines.append(f"Earlier balance: Rs. {inr(ctx['earlier_due'])}")
+    lines.append("")
+    if ctx["total_due"] > 0:
+        lines += [f"*Amount due: Rs. {inr(ctx['total_due'])}*",
+                  "Kindly arrange the payment at your earliest convenience. The bank details are in the PDF."]
+    else:
+        lines.append("No payment is due for this period.")
+    lines += ["", "Regards,", COMPANY["short_name"]]
+    return "\n".join(lines)
 
 
 # ── Project change request register ──────────────────────────────────────────

@@ -18,6 +18,8 @@ from django.core.cache import cache
 from .models import Project, Timesheet, TimesheetTask, DeployScript, BankAccount, Task, ChangeRequest, ProjectLink
 from .documents import base_context, change_request_register, change_request_report
 from .cr_tasks import make_tasks_view, tasks_panel
+from . import cr_share
+from .models import ClientEmail
 from .templatetags.quote_tags import inr
 
 
@@ -244,6 +246,9 @@ class ProjectAdmin(admin.ModelAdmin):
             path('<int:project_id>/report/monthly/', self.admin_site.admin_view(self.monthly_report), name='project_monthly_report'),
             path('<int:project_id>/report/all/', self.admin_site.admin_view(self.all_report), name='project_all_report'),
             path('<int:project_id>/report/change-requests/', self.admin_site.admin_view(self.project_change_requests_report), name='project_change_requests_report'),
+            path('<int:project_id>/report/cr-statement/', self.admin_site.admin_view(self.cr_statement), name='project_cr_statement'),
+            path('<int:project_id>/report/cr-statement.pdf', self.admin_site.admin_view(self.cr_statement_pdf), name='project_cr_statement_pdf'),
+            path('<int:project_id>/report/cr-statement/email/', self.admin_site.admin_view(self.cr_statement_email), name='project_cr_statement_email'),
             path('<int:project_id>/deploy/', self.admin_site.admin_view(self.deploy_project), name='project_deploy'),
             path('<int:project_id>/deploy/status/', self.admin_site.admin_view(self.deploy_status), name='project_deploy_status'),
             path('<int:project_id>/deploy-test/', self.admin_site.admin_view(self.deploy_test_project), name='project_deploy_test'),
@@ -313,8 +318,9 @@ class ProjectAdmin(admin.ModelAdmin):
             '</select>'
             '<a href="{}/report/all/" target="_blank" style="background:#111;color:#fff;padding:4px 10px;border-radius:4px;text-decoration:none;font-size:11px;font-weight:700;white-space:nowrap;height:24px;line-height:16px;display:flex;align-items:center;">📋 All</a>'
             '<a href="{}/report/change-requests/" target="_blank" style="background:#29ABE2;color:#fff;padding:4px 10px;border-radius:4px;text-decoration:none;font-size:11px;font-weight:700;white-space:nowrap;height:24px;line-height:16px;display:flex;align-items:center;">📝 CR Report</a>'
+            '<a href="{}/report/cr-statement/" target="_blank" title="Monthly change request statement (payment request)" style="background:#238636;color:#fff;padding:4px 10px;border-radius:4px;text-decoration:none;font-size:11px;font-weight:700;white-space:nowrap;height:24px;line-height:16px;display:flex;align-items:center;">💳 CR Statement</a>'
             '</div>',
-            mark_safe(options_str), obj.pk, obj.pk
+            mark_safe(options_str), obj.pk, obj.pk, obj.pk
         )
     report_buttons.short_description = 'Reports'
 
@@ -698,6 +704,16 @@ p strong{{color:#e6edf3}}
             return HttpResponse("Project not found.", status=404)
         ctx = {**self.admin_site.each_context(request), **change_request_register(project)}
         return TemplateResponse(request, "admin/home/reports/cr_register.html", ctx)
+
+    # Monthly change request statement (payment request): page, PDF, email
+    def cr_statement(self, request, project_id):
+        return cr_share.statement_view(self, request, project_id)
+
+    def cr_statement_pdf(self, request, project_id):
+        return cr_share.statement_pdf_view(self, request, project_id)
+
+    def cr_statement_email(self, request, project_id):
+        return cr_share.statement_email_view(self, request, project_id)
 
     def _build_report(self, project, timesheets, period_label, report_title):
         generated = dt.today().strftime("%d %B %Y")
@@ -1205,6 +1221,7 @@ class ChangeRequestAdmin(admin.ModelAdmin):
         custom = [
             path('<int:cr_id>/report/', self.admin_site.admin_view(self.change_request_client_report), name='changerequest_client_report'),
             path('<int:cr_id>/report.pdf', self.admin_site.admin_view(self.change_request_report_pdf), name='changerequest_report_pdf'),
+            path('<int:cr_id>/email/', self.admin_site.admin_view(self.change_request_email), name='changerequest_email'),
             path('<int:cr_id>/make-tasks/', self.admin_site.admin_view(self.make_tasks), name='changerequest_make_tasks'),
         ]
         return custom + urls
@@ -1251,8 +1268,15 @@ class ChangeRequestAdmin(admin.ModelAdmin):
                                  reverse('admin:quotation_builder_new'), obj.pk, 'Cost & quote this change')
         report = format_html('<a class="button" href="{}" target="_blank">{}</a>',
                              reverse('admin:changerequest_client_report', args=[obj.pk]), 'Client report')
-        return format_html('{}<div style="margin-top:8px;display:flex;gap:8px">{} {}</div>',
-                           mark_safe(''.join(rows)), action, report)
+        email = format_html('<a class="button" href="{}">{}</a>',
+                            reverse('admin:changerequest_email', args=[obj.pk]), 'Email to client')
+        sent = obj.client_emails.all()
+        last = sent.first()
+        emailed = (format_html('<div style="margin-top:6px;color:#3fb950;">Emailed to the client {} time{} · last on {} to {}</div>',
+                               sent.count(), '' if sent.count() == 1 else 's', last.sent_local, last.to)
+                   if last else format_html('<div style="margin-top:6px;color:#8b949e;">{}</div>', 'Not emailed to the client yet.'))
+        return format_html('{}<div style="margin-top:8px;display:flex;gap:8px">{} {} {}</div>{}',
+                           mark_safe(''.join(rows)), action, report, email, emailed)
     costing_links.short_description = 'Quotations'
 
     def client_report_button(self, obj):
@@ -1279,12 +1303,17 @@ class ChangeRequestAdmin(admin.ModelAdmin):
             return HttpResponse("Change Request not found.", status=404)
         if not self.has_view_permission(request, cr):
             raise PermissionDenied
+        report = change_request_report(cr)
         ctx = {
             **self.admin_site.each_context(request),
-            **change_request_report(cr),
+            **report,
             'can_quote': request.user.has_perm('home.add_quotation'),
+            'share': cr_share.cr_share(cr, request.user, report['wa_message']),
         }
         return TemplateResponse(request, "admin/home/reports/change_request.html", ctx)
+
+    def change_request_email(self, request, cr_id):
+        return cr_share.cr_email_view(self, request, cr_id)
 
     def change_request_report_pdf(self, request, cr_id):
         """The client report as a PDF file (attached when sharing on WhatsApp). ?download=1 saves it."""
@@ -1302,6 +1331,28 @@ class ChangeRequestAdmin(admin.ModelAdmin):
         response['Cache-Control'] = 'private, no-store'
         response['X-Content-Type-Options'] = 'nosniff'
         return response
+
+
+@admin.register(ClientEmail)
+class ClientEmailAdmin(admin.ModelAdmin):
+    """Log of documents emailed to clients (sent from the change request and statement pages)."""
+    list_display = ('sent', 'kind', 'project', 'change_request', 'to', 'subject', 'sent_by')
+    list_filter = ('kind', 'project')
+    search_fields = ('to', 'cc', 'subject', 'project__name')
+    date_hierarchy = 'sent_at'
+    list_select_related = ('project', 'change_request')
+    readonly_fields = ('kind', 'project', 'change_request', 'period', 'to', 'cc', 'subject', 'attachment', 'sent_by', 'sent')
+    fields = readonly_fields
+
+    @admin.display(description='Sent', ordering='sent_at')
+    def sent(self, obj):
+        return obj.sent_local
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
 
 
 # Project Estimator & Quotation screens (registers QuotationAdmin)

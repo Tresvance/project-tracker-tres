@@ -5,6 +5,7 @@
 {% block toolbar_actions %}
   <a class="tb-btn" href="{% url 'admin:home_project_changelist' %}">← Projects</a>
   <a class="tb-btn" href="{% url 'admin:quotation_builder' %}?tab=cr">Quotation &amp; estimation</a>
+  <a class="tb-btn" href="{% url 'admin:project_cr_statement' project.pk %}">Monthly statement</a>
 {% endblock %}
 {% block extra_style %}
 <style>

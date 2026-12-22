@@ -1,8 +1,9 @@
-"""The change request report as a PDF file, so it can be attached when sharing (WhatsApp).
+"""Change request documents as PDF files, so they can be attached when sharing (WhatsApp, email):
+the change request report and the monthly change request statement.
 
-Same content as the printable report (documents.change_request_report); the layout follows
-templates/admin/home/reports/change_request.html: letterhead on the first page, the footer and a
-page number on every page. Built with ReportLab and its standard fonts (Helvetica / Courier).
+Same content as the printable pages (documents.change_request_report / change_request_statement); the
+layout follows templates/admin/home/reports/change_request.html and cr_statement.html: letterhead on the
+first page, the footer and a page number on every page. Built with ReportLab and its standard fonts.
 """
 import io
 import unicodedata
@@ -309,17 +310,117 @@ def filename(cr):
     return change_request_pdf_name(cr) + ".pdf"
 
 
-def change_request_pdf(cr):
-    """The change request report as PDF bytes."""
-    ctx = change_request_report(cr)
+def _build(story, *, title, subject, footer_line):
     buf = io.BytesIO()
     doc = BaseDocTemplate(
         buf, pagesize=A4, leftMargin=MARGIN_X, rightMargin=MARGIN_X, topMargin=MARGIN_TOP,
-        bottomMargin=MARGIN_BOTTOM + FOOTER_H, title=filename(cr)[:-4], author=COMPANY["short_name"],
-        subject=f"Change request {cr.ref}", creator=COMPANY["short_name"],
+        bottomMargin=MARGIN_BOTTOM + FOOTER_H, title=title, author=COMPANY["short_name"],
+        subject=subject, creator=COMPANY["short_name"],
     )
     frame = Frame(MARGIN_X, MARGIN_BOTTOM + FOOTER_H, CONTENT_W, PAGE_H - MARGIN_TOP - MARGIN_BOTTOM - FOOTER_H,
                   leftPadding=0, rightPadding=0, topPadding=0, bottomPadding=0, id="body")
-    doc.addPageTemplates([PageTemplate(id="page", frames=[frame], onPage=_page_decor(ctx.get("footer_line", "")))])
-    doc.build(_story(ctx))
+    doc.addPageTemplates([PageTemplate(id="page", frames=[frame], onPage=_page_decor(footer_line))])
+    doc.build(story)
     return buf.getvalue()
+
+
+def change_request_pdf(cr):
+    """The change request report as PDF bytes."""
+    ctx = change_request_report(cr)
+    return _build(_story(ctx), title=filename(cr)[:-4], subject=f"Change request {cr.ref}",
+                  footer_line=ctx.get("footer_line", ""))
+
+
+# ── Monthly change request statement ─────────────────────────────────────────
+def _statement_table(rows, totals):
+    """Change requests with amount, received and balance (like the table on cr_statement.html)."""
+    # Wide enough that "Sl.", "TRES-CR-0097", "05/11/2026" and "Amount (Rs)" stay on one line.
+    fixed = [10 * mm, 29 * mm, None, 22 * mm, 25 * mm, 22 * mm, 22 * mm]
+    widths = [w if w else CONTENT_W - sum(x for x in fixed if x) for w in fixed]
+    small = dict(fontSize=9, leading=12.5)
+    st = {k: ParagraphStyle(k + "_s", parent=S[k], **small) for k in ("cell", "cell_b", "cell_c", "cell_cb", "cell_r",
+                                                                       "cell_rb")}
+    st["cell_d"] = ParagraphStyle("cell_d_s", parent=S["cell_d"], alignment=TA_LEFT, **small)  # short line: no justify
+    head = [Paragraph("Sl.", st["cell_cb"]), Paragraph("CR No", st["cell_b"]), Paragraph("Change request", st["cell_b"]),
+            Paragraph("Date", st["cell_b"]), Paragraph("Amount (Rs)", st["cell_rb"]), Paragraph("Received", st["cell_rb"]),
+            Paragraph("Balance", st["cell_rb"])]
+    data = [head]
+    for i, row in enumerate(rows, 1):
+        cr = row["cr"]
+        desc = f"{row['changes']} change{'' if row['changes'] == 1 else 's'} · {cr.status}"
+        if row["quote"] and not cr.is_free and row["amount"] is not None:
+            desc += f" · Quotation {row['quote'].ref}"
+        amount = "Free" if cr.is_free else ("To be quoted" if row["amount"] is None else inr(row["amount"]))
+        data.append([Paragraph(str(i), st["cell_c"]), Paragraph(f"<b>{t(cr.ref)}</b>", st["cell"]),
+                     [Paragraph(t(cr.display_title), st["cell_b"]), Paragraph(t(desc), st["cell_d"])],
+                     Paragraph(f"{cr.request_date:%d/%m/%Y}", st["cell"]), Paragraph(t(amount), st["cell_r"]),
+                     Paragraph(inr(row["paid"]) if row["paid"] else "—", st["cell_r"]),
+                     Paragraph(inr(row["balance"]) if row["balance"] else "—", st["cell_r"])])
+    if not rows:
+        data.append([Paragraph("No change requests in this period.", st["cell"])] + [""] * 6)
+        table = _grid(data, widths)
+        table.setStyle(TableStyle([("SPAN", (0, 1), (-1, 1))]))
+        return table
+    total = len(data)
+    data.append([Paragraph("TOTAL", st["cell_b"]), "", "", ""]
+                + [Paragraph(inr(x) if x else "—", st["cell_rb"]) for x in totals])
+    table = _grid(data, widths, total_rows=[total])
+    table.setStyle(TableStyle([("SPAN", (0, total), (3, total))]))
+    return table
+
+
+def _statement_summary(ctx):
+    rows = [[Paragraph(f"Change requests in {t(ctx['period'])}", S["cell"]), Paragraph(inr(ctx["month_total"]), S["cell_r"])]]
+    if ctx["month_paid"]:
+        rows.append([Paragraph("Less: received", S["cell"]), Paragraph(f"- {inr(ctx['month_paid'])}", S["cell_r"])])
+    if ctx["earlier"]:
+        rows.append([Paragraph("Earlier change requests: balance", S["cell"]), Paragraph(inr(ctx["earlier_due"]), S["cell_r"])])
+    total = len(rows)
+    rows.append([Paragraph("TOTAL AMOUNT DUE", S["cell_b"]), Paragraph(f"Rs. {inr(ctx['total_due'])}", S["cell_rb"])])
+    table = Table(rows, colWidths=[CONTENT_W - 45 * mm, 45 * mm])
+    table.setStyle(TableStyle([
+        ("GRID", (0, 0), (-1, -1), 0.75, colors.black), ("BACKGROUND", (0, total), (-1, total), FILL),
+        ("LEFTPADDING", (0, 0), (-1, -1), 2.6 * mm), ("RIGHTPADDING", (0, 0), (-1, -1), 2.6 * mm),
+        ("TOPPADDING", (0, 0), (-1, -1), 1.7 * mm), ("BOTTOMPADDING", (0, 0), (-1, -1), 1.7 * mm),
+    ]))
+    out = [table]
+    if ctx["total_due"] > 0:
+        out += [Paragraph(f"Total Amount Due: Rs. {inr(ctx['total_due'])} ({t(ctx['total_due_words'])})", S["strong"]),
+                Paragraph(f"Kindly arrange the payment to the account below, quoting the statement number "
+                          f"<b>{t(ctx['ref'])}</b>.", S["p"])]
+    else:
+        out.append(Paragraph("No payment is due for this period.", S["strong"]))
+    if ctx["unquoted"]:
+        n = len(ctx["unquoted"])
+        out.append(Paragraph(f"{n} change request{'' if n == 1 else 's'} still to be quoted "
+                             f"{'is' if n == 1 else 'are'} not included in the amount due.",
+                             ParagraphStyle("note", parent=S["p"], fontSize=9.5, textColor=MUTED)))
+    return out
+
+
+def statement_pdf(ctx):
+    """The monthly change request statement (documents.change_request_statement) as PDF bytes."""
+    story = _letterhead()
+    story += [Paragraph("CHANGE REQUEST STATEMENT", S["title"]),
+              Paragraph(f"Payment request · {t(ctx['period'])}", S["subtitle"]), Spacer(1, 2.5 * mm)]
+    meta = [("Client", ctx["client_name"]), ("Project", ctx["project"].name), ("Statement No", ctx["ref"]),
+            ("Period", f"{ctx['start']:%d/%m/%Y} – {ctx['end']:%d/%m/%Y}"), ("Date", f"{ctx['generated']:%d/%m/%Y}")]
+    story += [Paragraph(f"<b>{label}:</b> {t(value)}", S["meta"]) for label, value in meta]
+    builders = {
+        "month": lambda: [_statement_table(ctx["rows"], (ctx["month_total"], ctx["month_paid"], ctx["month_due"]))],
+        "earlier": lambda: [_statement_table(ctx["earlier"], (ctx["earlier_total"], ctx["earlier_paid"], ctx["earlier_due"]))],
+        "summary": lambda: _statement_summary(ctx),
+        "payment_details": lambda: _section_payment_details(ctx),
+    }
+    for number, section in enumerate(ctx["sections"], 1):
+        body = builders[section["key"]]()
+        story.append(KeepTogether([Paragraph(f"{number}. {t(section['title'])}", S["sec"]), body[0]]))
+        story += body[1:]
+    story.append(Spacer(1, 9 * mm))
+    story.append(KeepTogether([
+        Paragraph(f"Thank you for your continued business, {t(ctx['client_name'])}.", S["close_b"]),
+        Paragraph(f"For any questions about this statement, write to {t(COMPANY['email'])} or call {t(COMPANY['phone'])}.",
+                  S["close"]),
+    ]))
+    return _build(story, title=ctx["pdf_name"], subject=f"Change request statement {ctx['ref']}",
+                  footer_line=ctx.get("footer_line", ""))

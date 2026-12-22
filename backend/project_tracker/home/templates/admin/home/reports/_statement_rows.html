@@ -1,0 +1,24 @@
+{% load quote_tags %}<table class="grid st">
+  <thead>
+    <tr><th class="sl">Sl.</th><th>CR No</th><th>Change request</th><th>Date</th><th class="r">Amount (Rs)</th><th class="r">Received</th><th class="r">Balance</th><th class="no-print"></th></tr>
+  </thead>
+  <tbody>
+    {% for row in rows %}
+    <tr>
+      <td class="sl">{{ forloop.counter }}</td>
+      <td style="white-space:nowrap"><b>{{ row.cr.ref }}</b></td>
+      <td><div class="t">{{ row.cr.display_title }}</div><div class="d">{{ row.changes }} change{{ row.changes|pluralize }} · {{ row.cr.status }}{% if row.quote and not row.cr.is_free and row.amount is not None %} · Quotation {{ row.quote.ref }}{% endif %}</div></td>
+      <td style="white-space:nowrap">{{ row.cr.request_date|date:"d/m/Y" }}</td>
+      <td class="r">{% if row.cr.is_free %}Free{% elif row.amount is None %}To be quoted{% else %}{{ row.amount|inr }}{% endif %}</td>
+      <td class="r">{% if row.paid %}{{ row.paid|inr }}{% else %}—{% endif %}</td>
+      <td class="r">{% if row.balance %}{{ row.balance|inr }}{% else %}—{% endif %}</td>
+      <td class="no-print"><a class="screen-link" href="{% url 'admin:changerequest_client_report' row.cr.pk %}">Report</a></td>
+    </tr>
+    {% empty %}
+    <tr><td colspan="8" style="text-align:center;padding:6mm">No change requests in this period.</td></tr>
+    {% endfor %}
+    {% if rows %}
+    <tr class="total"><td colspan="4">TOTAL</td><td class="r">{% if total %}{{ total|inr }}{% else %}—{% endif %}</td><td class="r">{% if paid %}{{ paid|inr }}{% else %}—{% endif %}</td><td class="r">{% if due %}{{ due|inr }}{% else %}—{% endif %}</td><td class="no-print"></td></tr>
+    {% endif %}
+  </tbody>
+</table>

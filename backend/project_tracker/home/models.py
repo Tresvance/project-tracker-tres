@@ -934,4 +934,40 @@ def _delete_document_file(sender, instance, **kwargs):
 
 models.signals.post_delete.connect(_delete_document_file, sender=ProjectDocument,
                                    dispatch_uid="project_document_delete_file")
+
+
+# ── Documents emailed to clients ─────────────────────────────────────────────
+class ClientEmail(models.Model):
+    """One email sent to a client with a document attached (change request, monthly statement)."""
+    KIND_CHOICES = [
+        ("CR", "Change request"),
+        ("CR_STATEMENT", "Change request statement"),
+    ]
+
+    kind = models.CharField(max_length=20, choices=KIND_CHOICES)
+    project = models.ForeignKey(Project, on_delete=models.CASCADE, related_name="client_emails")
+    change_request = models.ForeignKey(ChangeRequest, on_delete=models.SET_NULL, null=True, blank=True,
+                                       related_name="client_emails")
+    period = models.DateField(null=True, blank=True, help_text="First day of the month, for statements.")
+    to = models.TextField("To")
+    cc = models.TextField("CC", blank=True)
+    subject = models.CharField(max_length=255)
+    attachment = models.CharField(max_length=200, blank=True)
+    sent_by = models.CharField(max_length=150, blank=True)
+    sent_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-sent_at", "-id"]
+        verbose_name = "Client email"
+        verbose_name_plural = "Client emails"
+
+    def __str__(self):
+        return f"{self.get_kind_display()} to {self.to} ({self.sent_local})"
+
+    @property
+    def sent_local(self):
+        """When it was sent, in the office time zone (WORK_TIME_ZONE): "22 Dec 2026, 11:42 AM"."""
+        from .work import work_tz
+        from django.utils import timezone
+        return timezone.localtime(self.sent_at, work_tz()).strftime("%d %b %Y, %I:%M %p") if self.sent_at else ""
 

@@ -6,37 +6,11 @@
   <a class="tb-btn" href="{% url 'admin:home_changerequest_change' cr.pk %}">← Edit change request</a>
   {% if quote %}<a class="tb-btn" href="{% url 'admin:quotation_print' quote.pk %}">Quotation {{ quote.ref }}</a>{% endif %}
   {% if can_quote %}<a class="tb-btn" href="{% url 'admin:quotation_builder_new' %}?change_request={{ cr.pk }}">{% if cr.quotations.exists %}Open costing{% else %}Cost this change{% endif %}</a>{% endif %}
+  {% if share.email_url %}<a class="tb-btn" href="{{ share.email_url }}">Email to client</a>{% endif %}
   <button class="tb-btn wa" type="button" id="wa-open" aria-haspopup="dialog">Share on WhatsApp</button>
 {% endblock %}
 
-{% block extra_style %}
-<style>
-  .tb-btn.wa { background: #25d366; border-color: #25d366; color: #052e16; }
-  .tb-btn.wa:hover { background: #3ee07a; border-color: #3ee07a; color: #052e16; }
-  .wa-back { position: fixed; inset: 0; z-index: 100; background: rgba(1, 4, 9, .72); display: flex; align-items: flex-start; justify-content: center; padding: 6vh 16px; overflow-y: auto; }
-  .wa-back[hidden] { display: none; }
-  .wa-box { width: 100%; max-width: 620px; background: #0d1117; border: 1px solid #263041; border-radius: 10px; box-shadow: 0 16px 48px rgba(0, 0, 0, .6);
-    color: #c9d1d9; font-family: "DM Sans", -apple-system, "Segoe UI", Roboto, Arial, sans-serif; font-size: 13.5px; line-height: 1.5; }
-  .wa-head { display: flex; justify-content: space-between; align-items: center; padding: 14px 18px; border-bottom: 1px solid #1f2733; }
-  .wa-head h2 { font-size: 15px; color: #f0f6fc; }
-  .wa-x { background: none; border: 0; color: #7d8a9b; font-size: 22px; line-height: 1; cursor: pointer; padding: 0 4px; }
-  .wa-x:hover { color: #fff; }
-  .wa-step { display: grid; grid-template-columns: 26px 1fr; gap: 10px; padding: 14px 18px; border-bottom: 1px solid #161d27; }
-  .wa-step:last-child { border-bottom: 0; }
-  .wa-n { width: 24px; height: 24px; border-radius: 50%; background: #1f2733; color: #e6edf3; font-weight: 700; font-size: 12px; display: grid; place-items: center; }
-  .wa-step b { color: #f0f6fc; }
-  .wa-step p { margin: 3px 0 9px; color: #8b949e; font-size: 12.5px; text-align: left; }
-  .wa-step p:last-child { margin-bottom: 0; }
-  .wa-step code { color: #e6edf3; background: #161b22; border: 1px solid #263041; border-radius: 4px; padding: 0 5px; font-size: 12px; }
-  .wa-step textarea { width: 100%; min-height: 230px; resize: vertical; background: #0b0e14; color: #e6edf3; border: 1px solid #2a3340; border-radius: 6px;
-    padding: 10px 12px; font: 13px/1.5 "DM Sans", -apple-system, "Segoe UI", Roboto, Arial, sans-serif; margin: 4px 0 8px; }
-  .wa-step textarea:focus { outline: none; border-color: #1abcf8; box-shadow: 0 0 0 3px rgba(26, 188, 248, .18); }
-  .wa-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-  .wa-ok { color: #3fb950; font-size: 12.5px; }
-  .wa-box a.tb-btn { color: #c9d1d9; }
-  .wa-box a.tb-btn:hover { color: #fff; }
-</style>
-{% endblock %}
+
 
 {% block document %}
 <h1 class="doc-title">Change Request</h1>
@@ -123,114 +97,4 @@
 </div>
 {% endblock %}
 
-{% block scripts %}
-<div class="wa-back no-print" id="wa-dialog" role="dialog" aria-modal="true" aria-labelledby="wa-title" hidden>
-  <div class="wa-box">
-    <div class="wa-head"><h2 id="wa-title">Share {{ cr.ref }} on WhatsApp</h2><button class="wa-x" type="button" id="wa-close" aria-label="Close">×</button></div>
-    <div class="wa-step"><span class="wa-n">1</span><div>
-      <b>Check the message</b>
-      <p>Edit it here if you like. Text between *stars* shows in bold on WhatsApp.</p>
-      <textarea id="wa-text" aria-label="WhatsApp message" spellcheck="true">{{ wa_message }}</textarea>
-    </div></div>
-    <div class="wa-step"><span class="wa-n">2</span><div>
-      <b>Send it with the PDF attached</b>
-      <div id="wa-share-box">
-        <p>Opens your computer's share window: choose <b>WhatsApp</b>, then the client's group. The PDF <code>{{ pdf_name }}.pdf</code> goes with the message.
-          This needs the WhatsApp app (WhatsApp for Windows from the Microsoft Store, or WhatsApp on a phone). WhatsApp Web in a browser tab can't receive files this way.</p>
-        <div class="wa-row">
-          <button class="tb-btn wa" type="button" id="wa-share" disabled>Preparing the PDF…</button>
-          <span class="wa-ok" id="wa-share-note" hidden></span>
-        </div>
-      </div>
-      <p id="wa-share-none" hidden>This browser can't pass files to other apps. Use WhatsApp Web below and attach the PDF there.</p>
-    </div></div>
-    <div class="wa-step"><span class="wa-n">3</span><div>
-      <b>Or use WhatsApp Web</b>
-      <p>WhatsApp Web doesn't take files from other websites: download the PDF, open WhatsApp Web (the message is filled in), pick the group and drag the PDF into the chat.</p>
-      <div class="wa-row">
-        <a class="tb-btn" id="wa-download" href="{% url 'admin:changerequest_report_pdf' cr.pk %}?download=1" download="{{ pdf_name }}.pdf">Download PDF</a>
-        <button class="tb-btn" type="button" id="wa-send">Open WhatsApp Web</button>
-        <button class="tb-btn" type="button" id="wa-copy">Copy message</button>
-        <span class="wa-ok" id="wa-copied" hidden>Copied</span>
-      </div>
-    </div></div>
-  </div>
-</div>
-<script>
-(function () {
-  var dialog = document.getElementById("wa-dialog"), text = document.getElementById("wa-text"),
-      opener = document.getElementById("wa-open"), shareBtn = document.getElementById("wa-share"),
-      shareNote = document.getElementById("wa-share-note");
-  var pdfUrl = "{% url 'admin:changerequest_report_pdf' cr.pk %}", pdfFile = "{{ pdf_name|escapejs }}.pdf";
-  var phone = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
-  var file = null, loading = null;
-
-  function canShareFiles(f) {
-    try { return !!(navigator.share && navigator.canShare && navigator.canShare({ files: [f] })); }
-    catch (e) { return false; }
-  }
-  function copyText(done) {
-    function fallback() { text.focus(); text.select(); try { document.execCommand("copy"); } catch (e) {} if (done) done(); }
-    if (navigator.clipboard && window.isSecureContext) {
-      navigator.clipboard.writeText(text.value).then(done || function () {}, fallback);
-    } else {
-      fallback();
-    }
-  }
-  function note(msg, bad) { shareNote.hidden = false; shareNote.textContent = msg; shareNote.style.color = bad ? "#f85149" : ""; }
-
-  // Make the PDF when the window opens, so the share window opens straight from the click.
-  function loadPdf() {
-    if (loading) return loading;
-    if (!canShareFiles(new File([""], "test.pdf", { type: "application/pdf" }))) {
-      document.getElementById("wa-share-box").hidden = true;
-      document.getElementById("wa-share-none").hidden = false;
-      return (loading = Promise.resolve(null));
-    }
-    loading = fetch(pdfUrl, { credentials: "same-origin" }).then(function (r) {
-      if (!r.ok) throw new Error("the server answered " + r.status);
-      return r.blob();
-    }).then(function (blob) {
-      file = new File([blob], pdfFile, { type: "application/pdf" });
-      shareBtn.disabled = false;
-      shareBtn.textContent = "Share PDF + message";
-      return file;
-    }).catch(function (err) {
-      shareBtn.textContent = "PDF not available";
-      note("Couldn't make the PDF (" + err.message + "). Use WhatsApp Web below.", true);
-      loading = null;
-    });
-    return loading;
-  }
-
-  function show() { dialog.hidden = false; text.focus(); loadPdf(); }
-  function hide() { dialog.hidden = true; opener.focus(); }
-  opener.addEventListener("click", show);
-  document.getElementById("wa-close").addEventListener("click", hide);
-  dialog.addEventListener("click", function (e) { if (e.target === dialog) hide(); });
-  document.addEventListener("keydown", function (e) { if (e.key === "Escape" && !dialog.hidden) hide(); });
-
-  shareBtn.addEventListener("click", function () {
-    if (!file) return;
-    copyText();  // some apps drop the text when a file is shared: then paste it with Ctrl+V
-    navigator.share({ files: [file], text: text.value, title: pdfFile }).then(function () {
-      note("Shared. If the message is missing in WhatsApp, paste it (it's copied).");
-    }).catch(function (err) {
-      if (err && err.name === "AbortError") return;
-      note("Couldn't open the share window (" + (err && err.message || err) + "). Use WhatsApp Web below.", true);
-    });
-  });
-
-  // A WhatsApp link can carry text only.
-  document.getElementById("wa-send").addEventListener("click", function () {
-    var base = phone ? "https://wa.me/?text=" : "https://web.whatsapp.com/send?text=";
-    window.open(base + encodeURIComponent(text.value), "_blank", "noopener");
-  });
-
-  document.getElementById("wa-copy").addEventListener("click", function () {
-    var copied = document.getElementById("wa-copied");
-    copyText(function () { copied.hidden = false; setTimeout(function () { copied.hidden = true; }, 2000); });
-  });
-})();
-</script>
-{% endblock %}
+{% block scripts %}{% include "admin/home/reports/_share.html" %}{% endblock %}

@@ -23,6 +23,7 @@
     <button class="tb-btn primary" type="button" onclick="window.print()">Print / Save PDF</button>
   </div>
 </div>
+{% if messages %}<div class="tb-msgs no-print">{% for m in messages %}<div class="tb-msg {{ m.tags }}">{{ m }}</div>{% endfor %}</div>{% endif %}
 
 <div class="sheet">
   <table class="frame">

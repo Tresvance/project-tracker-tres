@@ -1,0 +1,80 @@
+{% extends "admin/home/reports/base.html" %}
+{% load quote_tags %}
+{% block title %}Change Request Statement {{ period }} — {{ project.name }}{% endblock %}
+{% block toolbar_title %}Change request statement<small>{{ project.name }} · {{ period }}</small>{% endblock %}
+{% block toolbar_actions %}
+  <form class="tb-form" method="get" id="st-form">
+    <select name="month" aria-label="Month" onchange="this.form.submit()">
+      {% for value, label in month_options %}<option value="{{ value }}"{% if value == month_value %} selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select>
+    <label title="Add change requests from earlier months that aren't fully paid"><input type="hidden" name="earlier" value="0"><input type="checkbox" name="earlier" value="1"{% if include_earlier %} checked{% endif %} onchange="this.form.submit()"> Earlier unpaid</label>
+    <label title="Also list change requests still in Draft"><input type="checkbox" name="drafts" value="1"{% if include_drafts %} checked{% endif %} onchange="this.form.submit()"> Drafts</label>
+  </form>
+  <a class="tb-btn" href="{% url 'admin:project_change_requests_report' project.pk %}">CR register</a>
+  {% if share.email_url %}<a class="tb-btn" href="{{ share.email_url }}">Email to client</a>{% endif %}
+  <button class="tb-btn wa" type="button" id="wa-open" aria-haspopup="dialog">Share on WhatsApp</button>
+{% endblock %}
+
+{% block extra_style %}
+<style>
+  .tb-form { display: flex; align-items: center; gap: 10px; color: #c9d1d9; font-size: 12px; font-weight: 600; }
+  .tb-form select { font: inherit; background: #161b22; color: #e6edf3; border: 1px solid #2a3340; border-radius: 6px; padding: 6px 8px; color-scheme: dark; }
+  .tb-form label { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; white-space: nowrap; }
+  .grid.st td, .grid.st th { font-size: 9pt; padding: 1.6mm 2mm; }
+  .grid.st .d { text-align: left; }
+  .sumt { width: 100%; border-collapse: collapse; margin: 2mm 0 3mm; font-size: 10pt; }
+  .sumt td { border: .75pt solid var(--rule); padding: 1.7mm 2.6mm; }
+  .sumt td.r { text-align: right; white-space: nowrap; width: 45mm; }
+  .sumt tr.total td { background: var(--fill); font-weight: 700; }
+</style>
+{% endblock %}
+
+{% block document %}
+<h1 class="doc-title">Change Request Statement</h1>
+<div class="doc-subtitle">Payment request · {{ period }}</div>
+<div class="meta">
+  <div><b>Client:</b> {{ client_name }}</div>
+  <div><b>Project:</b> {{ project.name }}</div>
+  <div><b>Statement No:</b> {{ ref }}</div>
+  <div><b>Period:</b> {{ start|date:"d/m/Y" }} – {{ end|date:"d/m/Y" }}</div>
+  <div><b>Date:</b> {{ generated|date:"d/m/Y" }}</div>
+</div>
+
+{% for s in sections %}
+<h2 class="sec">{{ forloop.counter }}. {{ s.title }}</h2>
+
+{% if s.key == "month" or s.key == "earlier" %}
+  {% if s.key == "month" %}{% include "admin/home/reports/_statement_rows.html" with rows=rows total=month_total paid=month_paid due=month_due %}
+  {% else %}{% include "admin/home/reports/_statement_rows.html" with rows=earlier total=earlier_total paid=earlier_paid due=earlier_due %}{% endif %}
+
+{% elif s.key == "summary" %}
+  <table class="sumt">
+    <tbody>
+      <tr><td>Change requests in {{ period }}</td><td class="r">{{ month_total|inr }}</td></tr>
+      {% if month_paid %}<tr><td>Less: received</td><td class="r">− {{ month_paid|inr }}</td></tr>{% endif %}
+      {% if earlier %}<tr><td>Earlier change requests: balance</td><td class="r">{{ earlier_due|inr }}</td></tr>{% endif %}
+      <tr class="total"><td>TOTAL AMOUNT DUE</td><td class="r">Rs. {{ total_due|inr }}</td></tr>
+    </tbody>
+  </table>
+  {% if total_due > 0 %}
+  <p class="strong-line">Total Amount Due: Rs. {{ total_due|inr }} ({{ total_due_words }})</p>
+  <p>Kindly arrange the payment to the account below, quoting the statement number <b>{{ ref }}</b>.</p>
+  {% else %}
+  <p class="strong-line">No payment is due for this period.</p>
+  {% endif %}
+  {% if unquoted %}<p class="note">{{ unquoted|length }} change request{{ unquoted|length|pluralize }} still to be quoted {{ unquoted|length|pluralize:"is,are" }} not included in the amount due.</p>{% endif %}
+
+{% elif s.key == "payment_details" %}
+  <table class="kv">
+    <tbody>{% for label, value in bank_rows %}<tr><td>{{ label }}</td><td>{{ value }}</td></tr>{% endfor %}</tbody>
+  </table>
+{% endif %}
+{% endfor %}
+
+<div class="closing">
+  <p><b>Thank you for your continued business, {{ client_name }}.</b></p>
+  <p>For any questions about this statement, write to {{ co.email }} or call {{ co.phone }}.</p>
+</div>
+{% endblock %}
+
+{% block scripts %}{% include "admin/home/reports/_share.html" %}{% endblock %}
