@@ -2,7 +2,7 @@ from django import forms
 from django.contrib import admin
 from django.utils.html import format_html
 from django.utils.safestring import mark_safe
-from django.db.models import Sum
+from django.db.models import Count, Sum
 from django.http import HttpResponse
 from django.urls import path, reverse
 from django.core.exceptions import PermissionDenied
@@ -17,6 +17,7 @@ import threading
 from django.core.cache import cache
 from .models import Project, Timesheet, TimesheetTask, DeployScript, BankAccount, Task, ChangeRequest, ProjectLink
 from .documents import base_context, change_request_register, change_request_report
+from .cr_tasks import make_tasks_view, tasks_panel
 from .templatetags.quote_tags import inr
 
 
@@ -1161,7 +1162,7 @@ class ChangeRequestAdmin(admin.ModelAdmin):
     list_filter = ('project', 'billing_type', 'status', 'request_date')
     search_fields = ('title', 'client_name', 'client_email', 'description', 'technical_scope', 'assigned_developer', 'project__name')
     date_hierarchy = 'request_date'
-    readonly_fields = ('costing_links',)
+    readonly_fields = ('costing_links', 'tasks_panel', 'tasks_list')
 
     fieldsets = (
         ('Project & Client Details', {
@@ -1185,15 +1186,41 @@ class ChangeRequestAdmin(admin.ModelAdmin):
         }),
     )
 
+    def get_fieldsets(self, request, obj=None):
+        fieldsets = list(super().get_fieldsets(request, obj))
+        if obj is not None:
+            # Only users who can add tasks get the "Make tasks" button.
+            field = 'tasks_panel' if request.user.has_perm('home.add_task') else 'tasks_list'
+            fieldsets.insert(2, ('Tasks', {
+                'fields': (field,),
+                'description': 'Make each requested change a separate task, then add developers on each task.',
+            }))
+        return fieldsets
+
+    def get_queryset(self, request):
+        return super().get_queryset(request).annotate(task_count=Count('tasks', distinct=True))
+
     def get_urls(self):
         urls = super().get_urls()
         custom = [
             path('<int:cr_id>/report/', self.admin_site.admin_view(self.change_request_client_report), name='changerequest_client_report'),
+            path('<int:cr_id>/make-tasks/', self.admin_site.admin_view(self.make_tasks), name='changerequest_make_tasks'),
         ]
         return custom + urls
 
+    def make_tasks(self, request, cr_id):
+        return make_tasks_view(self, request, cr_id)
+
+    def tasks_panel(self, obj):
+        return tasks_panel(obj, can_add=True) if obj and obj.pk else ""
+    tasks_panel.short_description = 'Tasks'
+
+    def tasks_list(self, obj):
+        return tasks_panel(obj, can_add=False) if obj and obj.pk else ""
+    tasks_list.short_description = 'Tasks'
+
     def ref_id_display(self, obj):
-        return format_html('<strong style="color:#1ABCF8;">{}</strong>', obj.ref)
+        return format_html('<strong style="color:#1ABCF8;white-space:nowrap;">{}</strong>', obj.ref)
     ref_id_display.short_description = 'Ref ID'
     ref_id_display.admin_order_field = 'id'
 
@@ -1229,14 +1256,19 @@ class ChangeRequestAdmin(admin.ModelAdmin):
 
     def client_report_button(self, obj):
         has_quote = obj.quotations.exists()
+        count = getattr(obj, 'task_count', 0)
         return format_html(
-            '<span style="display:inline-flex;gap:6px;white-space:nowrap">'
+            '<span style="display:flex;flex-wrap:wrap;gap:6px;max-width:210px;white-space:nowrap">'
             '<a href="{}?change_request={}" style="background:#1f6fb2;color:#fff;padding:5px 10px;border-radius:4px;'
             'text-decoration:none;font-size:11px;font-weight:700;">{}</a>'
             '<a href="{}" target="_blank" style="border:1px solid #3a475b;color:#e6edf3;padding:4px 10px;border-radius:4px;'
-            'text-decoration:none;font-size:11px;font-weight:700;">Client Report</a></span>',
+            'text-decoration:none;font-size:11px;font-weight:700;">Client Report</a>'
+            '<a href="{}" style="border:1px solid #238636;color:#3fb950;padding:4px 10px;border-radius:4px;'
+            'text-decoration:none;font-size:11px;font-weight:700;">{}</a></span>',
             reverse('admin:quotation_builder_new'), obj.pk, 'Costing' if has_quote else 'Cost & quote',
             reverse('admin:changerequest_client_report', args=[obj.pk]),
+            reverse('admin:changerequest_make_tasks', args=[obj.pk]),
+            f'Tasks ({count})' if count else 'Make tasks',
         )
     client_report_button.short_description = 'Actions'
 

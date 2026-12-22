@@ -173,16 +173,19 @@ def quotation_document(q, c):
 
 
 # ── Change request report ────────────────────────────────────────────────────
-def change_request_report(cr):
-    """Context for the client change request report (templates/admin/home/reports/change_request.html)."""
+def change_request_items(cr):
+    """The requested changes, one per point of the description, each with the matching implementation
+    note from the technical scope: [{"text", "detail"}]. Notes without a matching point come last, text ""."""
     changes = parse_points(cr.description) or ([cr.description.strip()] if cr.description.strip() else [])
     details = parse_points(cr.technical_scope)
-    items = []
-    for i, text in enumerate(changes):
-        items.append({"text": text, "detail": details[i] if i < len(details) else ""})
-    # Implementation notes without a matching change point are still shown.
-    for extra in details[len(changes):]:
-        items.append({"text": "", "detail": extra})
+    items = [{"text": text, "detail": details[i] if i < len(details) else ""} for i, text in enumerate(changes)]
+    items += [{"text": "", "detail": extra} for extra in details[len(changes):]]
+    return items
+
+
+def change_request_report(cr):
+    """Context for the client change request report (templates/admin/home/reports/change_request.html)."""
+    items = change_request_items(cr)
 
     quote = None
     c = None
@@ -207,14 +210,14 @@ def change_request_report(cr):
     keys = [("overview", "Overview"), ("changes", "Requested Changes"), ("commercials", "Commercials")]
     if quote and c["schedule"]:
         keys.append(("payment_terms", "Payment Terms"))
-    keys += [("timeline", "Timeline"), ("approval", "Client Approval")]
+    keys.append(("timeline", "Timeline"))  # a record of the request: no signing section
     if quote:
         keys.append(("payment_details", "Payment Details"))
 
     overview = (
         f"This document records the changes requested by {cr.client_name} for {project}. "
         f"It lists each requested change with its implementation details, the commercials and the expected "
-        f"timeline, for review and approval by the client."
+        f"timeline."
     )
     return {
         **base_context(f"{cr.client_name.upper()} CHANGE REQUEST {cr.ref} | {month_year(cr.request_date)} | CONFIDENTIAL"),

@@ -1,0 +1,104 @@
+{% extends "admin/base_site.html" %}
+{% load i18n admin_urls %}
+
+{% block extrastyle %}{{ block.super }}
+<style>
+  .mt-intro { max-width: 980px; margin: 0 0 16px; color: var(--body-quiet-color); }
+  .mt-common { display: flex; gap: 16px; flex-wrap: wrap; margin: 0 0 18px; }
+  .mt-common label { display: flex; flex-direction: column; gap: 4px; font-weight: 600; font-size: 12px; }
+  .mt-common input, .mt-common select { min-width: 200px; }
+  .mt-common .mt-milestone input { min-width: 360px; }
+  table.mt { width: 100%; max-width: 1200px; }
+  table.mt td { vertical-align: top; }
+  table.mt td.mt-tick { width: 26px; text-align: center; }
+  table.mt td.mt-tick input { margin-top: 8px; }
+  table.mt input.mt-name { width: 100%; box-sizing: border-box; }
+  table.mt input.mt-hours { width: 70px; }
+  .mt-detail { color: var(--body-quiet-color); font-size: 12px; margin-top: 5px; }
+  .mt-done { color: #3fb950; font-size: 12px; margin-top: 5px; }
+  .mt-err { color: #f85149; font-size: 12px; margin-top: 4px; }
+  .mt-errsum { color: #f85149; font-weight: 600; margin: 0 0 12px; }
+  .mt-tools { margin: 0 0 8px; font-size: 12px; }
+  .mt-tools a { cursor: pointer; }
+  .submit-row a.mt-cancel { display: inline-block; padding: 10px 16px; border: 1px solid var(--border-color); border-radius: 4px;
+    color: var(--body-fg); background: transparent; text-decoration: none !important; line-height: 15px; }
+  .submit-row a.mt-cancel:hover { border-color: var(--body-quiet-color); }
+</style>
+{% endblock %}
+
+{% block breadcrumbs %}
+<div class="breadcrumbs">
+  <a href="{% url 'admin:index' %}">{% translate 'Home' %}</a>
+  › <a href="{% url 'admin:app_list' app_label=opts.app_label %}">{{ opts.app_config.verbose_name }}</a>
+  › <a href="{% url opts|admin_urlname:'changelist' %}">{{ opts.verbose_name_plural|capfirst }}</a>
+  › <a href="{% url opts|admin_urlname:'change' cr.pk %}">{{ cr.ref }}</a>
+  › Make tasks
+</div>
+{% endblock %}
+
+{% block content %}
+<div id="content-main">
+  <p class="mt-intro">
+    Each ticked change becomes its own task on <b>{{ cr.project.name }}</b>, linked to {{ cr.ref }} and starting as
+    "To Do". Change the task names if you like. Afterwards, open each task to add its developers: they get the task
+    link by email when you save.
+  </p>
+
+  {% if not rows %}
+    <p>This change request has no requested changes yet. Write them in its description, one per line, then come back.</p>
+    <p><a class="button" href="{% url opts|admin_urlname:'change' cr.pk %}">Back to {{ cr.ref }}</a></p>
+  {% else %}
+  <form method="post" novalidate>
+    {% csrf_token %}
+    {% if errors %}<p class="mt-errsum">{% if errors.points %}{{ errors.points }}{% else %}Nothing was made. Please fix the fields marked in red.{% endif %}</p>{% endif %}
+
+    <div class="mt-common">
+      <label class="mt-milestone">Milestone (all tasks)
+        <input type="text" name="milestone" value="{{ form.milestone }}" maxlength="150">
+      </label>
+      <label>Priority
+        <select name="priority">{% for p in priorities %}<option{% if p == form.priority %} selected{% endif %}>{{ p }}</option>{% endfor %}</select>
+        {% if errors.priority %}<span class="mt-err">{{ errors.priority }}</span>{% endif %}
+      </label>
+      <label>Due date
+        <input type="date" name="due_date" value="{{ form.due_date }}">
+        {% if errors.due_date %}<span class="mt-err">{{ errors.due_date }}</span>{% endif %}
+      </label>
+    </div>
+
+    <div class="mt-tools">
+      <a onclick="document.querySelectorAll('input[name=point]').forEach(function(c){c.checked=true})">Tick all</a> ·
+      <a onclick="document.querySelectorAll('input[name=point]').forEach(function(c){c.checked=false})">Untick all</a>
+      {% if made_count %} · {{ made_count }} change{{ made_count|pluralize }} already made into tasks (not ticked){% endif %}
+      {% if cr.estimated_hours %} · Change request estimate: {{ cr.estimated_hours|floatformat:"-2" }} h in total{% endif %}
+    </div>
+
+    <table class="mt">
+      <thead><tr><th></th><th>#</th><th>Task name</th><th>Est. hours</th></tr></thead>
+      <tbody>
+      {% for row in rows %}
+        <tr>
+          <td class="mt-tick"><input type="checkbox" name="point" value="{{ row.index }}" id="pt-{{ row.index }}"{% if row.checked %} checked{% endif %} aria-label="Make a task from change {{ forloop.counter }}"></td>
+          <td style="white-space:nowrap;padding-top:12px;">{{ forloop.counter }}</td>
+          <td>
+            <input type="text" class="mt-name" name="name_{{ row.index }}" value="{{ row.name }}" maxlength="250" aria-label="Task name for change {{ forloop.counter }}">
+            {% if row.item.detail %}<div class="mt-detail"><b>Implementation:</b> {{ row.item.detail }}</div>{% endif %}
+            {% if row.existing %}<div class="mt-done">Already a task: <a href="{% url 'admin:home_task_change' row.existing.pk %}">{{ row.existing.name }}</a> ({{ row.existing.status }})</div>{% endif %}
+          </td>
+          <td>
+            <input type="text" class="mt-hours" name="hours_{{ row.index }}" value="{{ row.hours }}" inputmode="decimal" placeholder="—" aria-label="Estimated hours for change {{ forloop.counter }}">
+            {% if row.error %}<div class="mt-err">{{ row.error }}</div>{% endif %}
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+
+    <div class="submit-row" style="margin-top:18px;">
+      <input type="submit" class="default" value="Make the ticked tasks">
+      <a class="mt-cancel" href="{% url opts|admin_urlname:'change' cr.pk %}">Cancel</a>
+    </div>
+  </form>
+  {% endif %}
+</div>
+{% endblock %}

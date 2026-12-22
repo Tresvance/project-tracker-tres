@@ -149,7 +149,7 @@ class TaskAdmin(admin.ModelAdmin):
     list_filter = ("status", "priority", "project", "assignments__developer")
     search_fields = ("name", "description", "assigned_to", "project__name", "assignments__developer__name")
     list_select_related = ("project",)
-    readonly_fields = ("hours_summary", "activity_display")
+    readonly_fields = ("hours_summary", "activity_display", "change_request_link")
     actions = ["email_task_links"]
 
     def get_inlines(self, request, obj):
@@ -167,6 +167,8 @@ class TaskAdmin(admin.ModelAdmin):
                                "developer is emailed a personal link to log time on this task.",
             }),
         ]
+        if obj is not None and obj.change_request_id:
+            fieldsets[0][1]["fields"] = ("change_request_link",) + fieldsets[0][1]["fields"]
         if obj is not None:
             fieldsets.append(("Hours & activity", {"fields": ("hours_summary", "activity_display")}))
         return fieldsets
@@ -211,6 +213,14 @@ class TaskAdmin(admin.ModelAdmin):
         return format_html('<span style="color:{};white-space:nowrap">{}</span>', colour, text)
 
     # ── change form panels ──
+    @admin.display(description="From change request")
+    def change_request_link(self, obj):
+        cr = obj.change_request
+        if cr is None:
+            return "—"
+        return format_html('<a href="{}"><b>{}</b></a> · {}', reverse("admin:home_changerequest_change", args=[cr.pk]),
+                           cr.ref, cr.display_title)
+
     @admin.display(description="Hours")
     def hours_summary(self, obj):
         per_dev = (obj.work_logs.order_by().values("developer__name").annotate(total=Sum("hours"))

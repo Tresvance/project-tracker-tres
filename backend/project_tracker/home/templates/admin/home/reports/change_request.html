@@ -17,6 +17,7 @@
   <div><b>Change Request No:</b> {{ cr.ref }}</div>
   <div><b>Request Date:</b> {{ cr.request_date|date:"d/m/Y" }}</div>
   {% if cr.requested_by_contact %}<div><b>Requested By:</b> {{ cr.requested_by_contact }}</div>{% endif %}
+  {% if cr.client_approved_by or cr.client_approval_date %}<div><b>Approved:</b> {{ cr.client_approved_by }}{% if cr.client_approved_by and cr.client_approval_date %} · {% endif %}{{ cr.client_approval_date|date:"d/m/Y" }}</div>{% endif %}
   <div><b>Target Completion:</b> {% if cr.target_completion_date %}{{ cr.target_completion_date|date:"d/m/Y" }}{% else %}To be confirmed{% endif %}</div>
   <div><b>Billing:</b> {% if cr.is_free %}<span class="tag free">Free of charge</span>{% else %}Chargeable{% endif %}</div>
 </div>
@@ -63,7 +64,7 @@
   </table>
   <p class="strong-line">Total Amount: Rs. {{ c.grand_total|inr }} ({{ c.amount_in_words }})</p>
   {% else %}
-  <p>The cost of this change request will be shared in a separate quotation for approval before work begins.{% if cr.estimated_hours %} Estimated effort: <b>{{ cr.estimated_hours|num }} hours</b>.{% endif %}</p>
+  <p>The cost of this change request will be shared in a separate quotation.{% if cr.estimated_hours %} Estimated effort: <b>{{ cr.estimated_hours|num }} hours</b>.{% endif %}</p>
   {% endif %}
 
 {% elif s.key == "payment_terms" %}
@@ -76,23 +77,8 @@
   </table>
 
 {% elif s.key == "timeline" %}
-  <p>{% if cr.target_completion_date %}The changes are planned for completion by <b>{{ cr.target_completion_date|date:"d/m/Y" }}</b>.{% else %}The completion date will be confirmed once this change request is approved.{% endif %}
-  Work begins after the client approves this change request{% if quote %} and the payment terms above are met{% endif %}. Any change outside the points listed above will be handled as a new change request.</p>
-
-{% elif s.key == "approval" %}
-  <p>Please review the requested changes and confirm your approval by signing below.</p>
-  <div class="sign">
-    <div>
-      <div class="who">For {{ cr.client_name }}</div>
-      <div class="space">{% if cr.client_approved_by %}<span>{{ cr.client_approved_by }}</span>{% endif %}</div>
-      <div class="line">Name &amp; signature{% if cr.client_approval_date %} · Approved on {{ cr.client_approval_date|date:"d/m/Y" }}{% else %} · Date{% endif %}</div>
-    </div>
-    <div>
-      <div class="who">For {{ co.name }}</div>
-      <div class="space"></div>
-      <div class="line">Authorised signatory</div>
-    </div>
-  </div>
+  <p>{% if cr.target_completion_date %}The changes are planned for completion by <b>{{ cr.target_completion_date|date:"d/m/Y" }}</b>.{% else %}The completion date will be confirmed separately.{% endif %}
+  Any change outside the points listed above will be handled as a new change request.</p>
 
 {% elif s.key == "payment_details" %}
   <table class="kv">

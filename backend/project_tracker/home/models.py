@@ -288,6 +288,10 @@ class Task(models.Model):
 
     name = models.CharField(max_length=250)
     project = models.ForeignKey(Project, on_delete=models.CASCADE, related_name="tasks_list")
+    change_request = models.ForeignKey(
+        "ChangeRequest", on_delete=models.SET_NULL, null=True, blank=True, related_name="tasks",
+        help_text="The change request this task was made from.",
+    )
     milestone = models.CharField(max_length=150, blank=True)
     description = models.TextField(blank=True)
     checklist = models.JSONField(default=list, blank=True)
