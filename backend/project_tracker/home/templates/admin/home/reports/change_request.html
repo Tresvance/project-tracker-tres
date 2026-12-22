@@ -6,6 +6,34 @@
   <a class="tb-btn" href="{% url 'admin:home_changerequest_change' cr.pk %}">← Edit change request</a>
   {% if quote %}<a class="tb-btn" href="{% url 'admin:quotation_print' quote.pk %}">Quotation {{ quote.ref }}</a>{% endif %}
   {% if can_quote %}<a class="tb-btn" href="{% url 'admin:quotation_builder_new' %}?change_request={{ cr.pk }}">{% if cr.quotations.exists %}Open costing{% else %}Cost this change{% endif %}</a>{% endif %}
+  <button class="tb-btn wa" type="button" id="wa-open" aria-haspopup="dialog">Share on WhatsApp</button>
+{% endblock %}
+
+{% block extra_style %}
+<style>
+  .tb-btn.wa { background: #25d366; border-color: #25d366; color: #052e16; }
+  .tb-btn.wa:hover { background: #3ee07a; border-color: #3ee07a; color: #052e16; }
+  .wa-back { position: fixed; inset: 0; z-index: 100; background: rgba(1, 4, 9, .72); display: flex; align-items: flex-start; justify-content: center; padding: 6vh 16px; overflow-y: auto; }
+  .wa-back[hidden] { display: none; }
+  .wa-box { width: 100%; max-width: 620px; background: #0d1117; border: 1px solid #263041; border-radius: 10px; box-shadow: 0 16px 48px rgba(0, 0, 0, .6);
+    color: #c9d1d9; font-family: "DM Sans", -apple-system, "Segoe UI", Roboto, Arial, sans-serif; font-size: 13.5px; line-height: 1.5; }
+  .wa-head { display: flex; justify-content: space-between; align-items: center; padding: 14px 18px; border-bottom: 1px solid #1f2733; }
+  .wa-head h2 { font-size: 15px; color: #f0f6fc; }
+  .wa-x { background: none; border: 0; color: #7d8a9b; font-size: 22px; line-height: 1; cursor: pointer; padding: 0 4px; }
+  .wa-x:hover { color: #fff; }
+  .wa-step { display: grid; grid-template-columns: 26px 1fr; gap: 10px; padding: 14px 18px; border-bottom: 1px solid #161d27; }
+  .wa-step:last-child { border-bottom: 0; }
+  .wa-n { width: 24px; height: 24px; border-radius: 50%; background: #1f2733; color: #e6edf3; font-weight: 700; font-size: 12px; display: grid; place-items: center; }
+  .wa-step b { color: #f0f6fc; }
+  .wa-step p { margin: 3px 0 9px; color: #8b949e; font-size: 12.5px; text-align: left; }
+  .wa-step p:last-child { margin-bottom: 0; }
+  .wa-step code { color: #e6edf3; background: #161b22; border: 1px solid #263041; border-radius: 4px; padding: 0 5px; font-size: 12px; }
+  .wa-step textarea { width: 100%; min-height: 230px; resize: vertical; background: #0b0e14; color: #e6edf3; border: 1px solid #2a3340; border-radius: 6px;
+    padding: 10px 12px; font: 13px/1.5 "DM Sans", -apple-system, "Segoe UI", Roboto, Arial, sans-serif; margin: 4px 0 8px; }
+  .wa-step textarea:focus { outline: none; border-color: #1abcf8; box-shadow: 0 0 0 3px rgba(26, 188, 248, .18); }
+  .wa-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .wa-ok { color: #3fb950; font-size: 12.5px; }
+</style>
 {% endblock %}
 
 {% block document %}
@@ -91,4 +119,71 @@
   <p><b>Thank you for the opportunity to serve {{ cr.client_name }}.</b></p>
   <p>We look forward to delivering these changes for {{ cr.project.name }}.</p>
 </div>
+{% endblock %}
+
+{% block scripts %}
+<div class="wa-back no-print" id="wa-dialog" role="dialog" aria-modal="true" aria-labelledby="wa-title" hidden>
+  <div class="wa-box">
+    <div class="wa-head"><h2 id="wa-title">Share {{ cr.ref }} on WhatsApp</h2><button class="wa-x" type="button" id="wa-close" aria-label="Close">×</button></div>
+    <div class="wa-step"><span class="wa-n">1</span><div>
+      <b>Save the PDF</b>
+      <p>In the print window choose <b>Save as PDF</b>. It's named <code>{{ pdf_name }}.pdf</code>.</p>
+      <button class="tb-btn primary" type="button" id="wa-pdf">Save PDF</button>
+    </div></div>
+    <div class="wa-step"><span class="wa-n">2</span><div>
+      <b>Check the message</b>
+      <p>Edit it here if you like. Text between *stars* shows in bold on WhatsApp.</p>
+      <textarea id="wa-text" aria-label="WhatsApp message" spellcheck="true">{{ wa_message }}</textarea>
+    </div></div>
+    <div class="wa-step"><span class="wa-n">3</span><div>
+      <b>Send it</b>
+      <p>WhatsApp opens with the message ready. Pick the client's group, then drag the saved PDF into the chat (or attach it with the + button) and press send.</p>
+      <div class="wa-row">
+        <button class="tb-btn wa" type="button" id="wa-send">Open WhatsApp</button>
+        <button class="tb-btn" type="button" id="wa-copy">Copy message</button>
+        <span class="wa-ok" id="wa-copied" hidden>Copied</span>
+      </div>
+    </div></div>
+  </div>
+</div>
+<script>
+(function () {
+  var dialog = document.getElementById("wa-dialog"), text = document.getElementById("wa-text"),
+      opener = document.getElementById("wa-open"), copied = document.getElementById("wa-copied");
+  var pdfName = "{{ pdf_name|escapejs }}";
+  var phone = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+
+  function show() { dialog.hidden = false; document.getElementById("wa-pdf").focus(); }
+  function hide() { dialog.hidden = true; opener.focus(); }
+  opener.addEventListener("click", show);
+  document.getElementById("wa-close").addEventListener("click", hide);
+  dialog.addEventListener("click", function (e) { if (e.target === dialog) hide(); });
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape" && !dialog.hidden) hide(); });
+
+  // The browser names the saved PDF after the page title.
+  document.getElementById("wa-pdf").addEventListener("click", function () {
+    var title = document.title;
+    document.title = pdfName;
+    window.addEventListener("afterprint", function () { document.title = title; }, { once: true });
+    window.print();
+    document.title = title;
+  });
+
+  // A WhatsApp link can carry text only, so the PDF is attached by hand in the chat.
+  document.getElementById("wa-send").addEventListener("click", function () {
+    var base = phone ? "https://wa.me/?text=" : "https://web.whatsapp.com/send?text=";
+    window.open(base + encodeURIComponent(text.value), "_blank", "noopener");
+  });
+
+  document.getElementById("wa-copy").addEventListener("click", function () {
+    function done() { copied.hidden = false; setTimeout(function () { copied.hidden = true; }, 2000); }
+    function fallback() { text.focus(); text.select(); document.execCommand("copy"); done(); }
+    if (navigator.clipboard && window.isSecureContext) {
+      navigator.clipboard.writeText(text.value).then(done, fallback);
+    } else {
+      fallback();
+    }
+  });
+})();
+</script>
 {% endblock %}

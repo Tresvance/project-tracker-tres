@@ -6,7 +6,7 @@ Templates live in templates/admin/home/reports/.
 import re
 from datetime import date as dt
 
-from .branding import bank_details, brand_context
+from .branding import COMPANY, bank_details, brand_context
 from .quotation_calc import _r2, rupees_in_words
 
 HEADINGS = {
@@ -183,6 +183,37 @@ def change_request_items(cr):
     return items
 
 
+WA_MAX_POINTS = 6      # changes listed in the WhatsApp message; the rest are in the PDF
+WA_POINT_CHARS = 120
+
+
+def change_request_whatsapp(cr, items, quote=None, c=None):
+    """Short message sent with the change request PDF on WhatsApp (*bold* is WhatsApp formatting)."""
+    from .templatetags.quote_tags import inr
+    lines = [f"Hello {cr.client_name} team,", "",
+             f"Please find attached the change request for *{cr.project.name}*:",
+             f"*{cr.ref} – {cr.display_title}*", ""]
+    points = [" ".join(it["text"].split()) for it in items if it["text"]]
+    if points:
+        lines.append(f"Requested changes ({len(points)}):" if len(points) > 1 else "Requested change:")
+        for number, text in enumerate(points[:WA_MAX_POINTS], 1):
+            short = text if len(text) <= WA_POINT_CHARS else text[:WA_POINT_CHARS - 1].rstrip() + "…"
+            lines.append(f"{number}. {short}")
+        if len(points) > WA_MAX_POINTS:
+            lines.append(f"…and {len(points) - WA_MAX_POINTS} more in the PDF.")
+        lines.append("")
+    if cr.target_completion_date:
+        lines.append(f"Target completion: {cr.target_completion_date:%d/%m/%Y}")
+    if cr.is_free:
+        lines.append("Cost: Free of charge")
+    elif quote and c:
+        lines.append(f"Cost: Rs. {inr(c['grand_total'])} (quotation {quote.ref})")
+    if lines[-1]:
+        lines.append("")
+    lines += ["Regards,", COMPANY["short_name"]]
+    return "\n".join(lines)
+
+
 def change_request_report(cr):
     """Context for the client change request report (templates/admin/home/reports/change_request.html)."""
     items = change_request_items(cr)
@@ -231,6 +262,8 @@ def change_request_report(cr):
         "overview": overview,
         "bank_rows": bank_details() if quote else [],
         "generated": dt.today(),
+        "wa_message": change_request_whatsapp(cr, items, quote, c),
+        "pdf_name": f"{cr.ref} {cr.client_name} Change Request",
     }
 
 
